@@ -13,3 +13,6 @@ token.json
 
 # Local TEST-Secretary transcripts (contains local conversation text)
 evaluations/transcripts/
+
+# Local Mem0 OSS runtime state (history.db / config.json)
+.mem0/

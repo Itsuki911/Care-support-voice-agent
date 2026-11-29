@@ -105,14 +105,20 @@ class OpenRouterMemoryLLM:
         api_key: str,
         model: str,
         base_url: str = "https://openrouter.ai/api/v1",
+        temperature: float = 0.0,
+        max_tokens: int = 2048,
         timeout_seconds: float = 30.0,
+        custom_instructions: str = "",
         client: httpx.AsyncClient | None = None,
         tracer: MemoryTracer | None = None,
     ) -> None:
         self._api_key = api_key
         self._model = model
         self._base_url = base_url.rstrip("/")
+        self._temperature = temperature
+        self._max_tokens = max_tokens
         self._timeout_seconds = timeout_seconds
+        self._custom_instructions = custom_instructions.strip()
         self._external_client = client
         self._tracer = tracer or NOOP_TRACER
 
@@ -161,7 +167,8 @@ class OpenRouterMemoryLLM:
         }
         payload: dict[str, Any] = {
             "model": self._model,
-            "temperature": 0.0,
+            "temperature": self._temperature,
+            "max_tokens": self._max_tokens,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -211,8 +218,11 @@ class OpenRouterMemoryLLM:
         session_id: str,
     ) -> list[ExtractedMemory]:
         transcript = "\n".join(f"{m.role}: {m.content}" for m in messages)
+        sys_prompt = EXTRACTION_SYSTEM_PROMPT
+        if self._custom_instructions:
+            sys_prompt = f"{EXTRACTION_SYSTEM_PROMPT}\nAdditional Instructions:\n{self._custom_instructions}\n"
         result = await self._complete_structured(
-            system_prompt=EXTRACTION_SYSTEM_PROMPT,
+            system_prompt=sys_prompt,
             user_prompt=f"Conversation (session_id={session_id}):\n{transcript}",
             response_model=ExtractionResponse,
             operation="extraction",

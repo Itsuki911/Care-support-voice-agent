@@ -142,11 +142,30 @@ class MemoryHistoryModel(Base):
     new_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_session_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    backend: Mapped[str] = mapped_column(String(32), nullable=False, default="postgres", server_default="postgres")
+    external_memory_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
     )
 
     memory: Mapped["MemoryModel | None"] = relationship(back_populates="history_entries")
+
+
+class Mem0MemoryIdMapModel(Base):
+    """Mapping between legacy PostgreSQL memory UUIDs and Mem0 memory UUIDs."""
+
+    __tablename__ = "mem0_memory_id_map"
+    __table_args__ = (
+        Index("ix_mem0_memory_id_map_user", "user_id"),
+    )
+
+    legacy_memory_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    mem0_memory_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    migrated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+    )
 
 
 class RAGCorpusModel(Base):

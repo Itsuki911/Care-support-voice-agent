@@ -22,6 +22,9 @@ dependencies = [
     "pypdf>=5.0,<7",
     "langchain-text-splitters>=0.3,<2",
     "deepeval>=4.3.4",
+    "mem0ai==2.2.1",
+    "psycopg-pool>=3.2,<4",
+    "ollama>=0.4,<1",
 ]
 
 [dependency-groups]

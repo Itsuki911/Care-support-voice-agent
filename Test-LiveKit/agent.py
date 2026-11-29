@@ -14,7 +14,7 @@ import json
 import logging
 import os
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, is_dataclass, replace
 from pathlib import Path
 
 # .env に置いた API キーやモデル名を Python の環境変数として読み込む。
@@ -24,6 +24,7 @@ from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, in
 from livekit.plugins import openai
 
 from approvals import ApprovalManager, register_approval_rpc
+from calendar_tools import CalendarTools
 from evaluations.post_session_pipeline import spawn_post_session_pipeline
 from gmail_tools import GmailTools
 from memory.factory import MemoryRuntime, create_memory_runtime
@@ -122,6 +123,7 @@ class TerminalAssistant(Agent):
         memory_tools: MemoryTools | None = None,
         rag_tools: RAGTools | None = None,
         web_search_tools: WebSearchTools | None = None,
+        calendar_tools: CalendarTools | None = None,
         secretary_tools: SecretaryTools | None = None,
         disabled_tools: set[str] | None = None,
     ) -> None:
@@ -136,6 +138,8 @@ class TerminalAssistant(Agent):
         else:
             gmail = gmail_tools or GmailTools(approvals=approvals)
             tools = [gmail.search_emails, gmail.read_email, gmail.send_email]
+            if calendar_tools is not None and "calendar_mcp" not in (disabled_tools or set()):
+                tools.append(calendar_tools.list_calendar_events)
             if memory_tools is not None:
                 tools.extend(
                     [
@@ -185,14 +189,19 @@ def _create_openrouter_llm(model: str, prompt_version: str, llm_config: dict):
     return instance
 
 
-def _init_memory_runtime(tracer: MemoryTracer | None = None, *, enabled: bool | None = None) -> MemoryRuntime | None:
+def _init_memory_runtime(
+    tracer: MemoryTracer | None = None,
+    *,
+    enabled: bool | None = None,
+    runtime_config: dict | None = None,
+) -> MemoryRuntime | None:
     """Create MemoryRuntime when DATABASE_URL is configured; degrade gracefully otherwise."""
     if enabled is False or (enabled is None and os.getenv("MEMORY_ENABLED", "true").strip().lower() in {"0", "false", "no", "off"}):
         return None
     if not os.getenv("DATABASE_URL", "").strip():
         return None
     try:
-        runtime = create_memory_runtime(tracer=tracer)
+        runtime = create_memory_runtime(runtime_config=runtime_config, tracer=tracer)
         runtime.worker.start()
         return runtime
     except Exception as exc:
@@ -267,10 +276,18 @@ async def entrypoint(ctx: JobContext) -> None:
     settings = Settings.from_env()
     runtime_config = load_runtime_config()
     if runtime_config.get("model"):
-        settings = replace(settings, openrouter_model=runtime_config["model"])
+        if is_dataclass(settings):
+            settings = replace(settings, openrouter_model=runtime_config["model"])
+        else:
+            settings.openrouter_model = runtime_config["model"]
     harness_config = runtime_config.get("harness", {})
     if any(key in harness_config for key in ("stt_model", "tts_model", "tts_voice")):
-        settings = replace(settings, **{key: harness_config.get(key) or None for key in ("stt_model", "tts_model", "tts_voice")})
+        speech_updates = {key: harness_config.get(key) or None for key in ("stt_model", "tts_model", "tts_voice")}
+        if is_dataclass(settings):
+            settings = replace(settings, **speech_updates)
+        else:
+            for key, val in speech_updates.items():
+                setattr(settings, key, val)
     prompt = load_prompt()
     if runtime_config.get("prompt"):
         text = runtime_config["prompt"].strip()
@@ -333,7 +350,15 @@ async def entrypoint(ctx: JobContext) -> None:
     allow_pii = _allow_pii()
     memory_tracer = MemoryTracer(trace_provider, allow_content=allow_pii)
     rag_tracer = RAGTracer(trace_provider, allow_content=allow_pii)
-    memory_runtime = None if is_secretary_session else _init_memory_runtime(memory_tracer, enabled=runtime_config.get("harness", {}).get("memory_enabled"))
+    memory_runtime = (
+        None
+        if is_secretary_session
+        else _init_memory_runtime(
+            memory_tracer,
+            enabled=runtime_config.get("harness", {}).get("memory_enabled"),
+            runtime_config=runtime_config,
+        )
+    )
     rag_runtime = (
         None
         if is_secretary_session
@@ -387,9 +412,13 @@ async def entrypoint(ctx: JobContext) -> None:
             return prompt.text
         recent_limit = runtime_config.get("harness", {}).get("memory_prompt_recent_limit", _prompt_recent_memory_limit())
         uid = get_memory_user_id()
+        mem_settings = getattr(memory_runtime, "settings", None)
         with memory_tracer.span(
             "memory.prompt_injection",
             user_id=uid,
+            memory_backend=getattr(memory_runtime, "backend", "postgres"),
+            llm_model=getattr(mem_settings, "llm_model", None),
+            embedding_model=getattr(mem_settings, "embedding_model", None),
             limit=recent_limit,
         ) as span:
             try:
@@ -883,6 +912,7 @@ async def entrypoint(ctx: JobContext) -> None:
                 memory_tools=session_memory_tools,
                 rag_tools=session_rag_tools,
                 web_search_tools=session_web_search_tools,
+                calendar_tools=CalendarTools(None if ctx.is_fake_job() else approvals),
                 secretary_tools=session_secretary_tools,
                 disabled_tools=set(runtime_config.get("disabled_tools", [])),
             ),

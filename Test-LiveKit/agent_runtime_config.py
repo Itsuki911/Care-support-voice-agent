@@ -6,7 +6,121 @@ from pathlib import Path
 
 CONFIG_PATH = Path(__file__).resolve().parent / '.agent-runtime-config.json'
 MODELS = frozenset({'anthropic/claude-haiku-5.5', 'openai/gpt-6-luna', 'deepseek/deepseek-v4.1-flash-1017', 'qwen/qwen3.8-flash'})
-TOOLS = frozenset({'search_emails', 'read_email', 'send_email', 'search_memories', 'list_recent_memories', 'save_memory', 'search_documents', 'search_web', 'get_schedule', 'get_tasks'})
+TOOLS = frozenset({'search_emails', 'read_email', 'send_email', 'search_memories', 'list_recent_memories', 'save_memory', 'search_documents', 'search_web', 'get_schedule', 'get_tasks', 'calendar_mcp'})
+
+
+MEMORY_TYPES = frozenset({'preference', 'habit', 'profile', 'interest', 'event', 'topic', 'fact'})
+MEMORY_KEYS = frozenset({
+    'memory_backend',
+    'extraction_frequency',
+    'auto_extraction_enabled',
+    'auto_consolidation_enabled',
+    'search_mode',
+    'memory_llm_mode',
+    'llm_provider',
+    'llm_model',
+    'temperature',
+    'max_tokens',
+    'timeout_seconds',
+    'custom_instructions',
+    'top_k',
+    'threshold',
+    'search_timeout_seconds',
+    'metadata_filter',
+    'embedding_provider',
+    'embedding_model',
+    'embedding_dimension',
+    'embedding_timeout',
+    'infer',
+    'min_importance',
+    'min_confidence',
+    'max_memories_per_extraction',
+    'allowed_memory_types',
+    'user_messages_only',
+    'deduplication_enabled',
+    'deduplication_threshold',
+    'contradiction_detection',
+    'auto_update_enabled',
+    'auto_delete_enabled',
+    'default_ttl_days',
+    'max_memories_per_user',
+    'exclude_expired_memories',
+    'audit_history_enabled',
+})
+
+
+def _validate_memory_section(memory: object) -> None:
+    import re
+
+    if not isinstance(memory, dict) or set(memory) - MEMORY_KEYS:
+        raise ValueError('Invalid memory settings')
+    if memory.get('memory_backend', 'postgres') not in ('postgres', 'mem0'):
+        raise ValueError('Invalid memory_backend')
+    if memory.get('extraction_frequency', 'session_end') not in ('session_end', 'every_response'):
+        raise ValueError('Invalid extraction_frequency')
+    if memory.get('search_mode', 'on_demand') not in ('on_demand', 'every_turn'):
+        raise ValueError('Invalid search_mode')
+    if memory.get('memory_llm_mode', 'independent') not in ('independent', 'inherit'):
+        raise ValueError('Invalid memory_llm_mode')
+    if memory.get('llm_provider', 'openrouter') not in ('openrouter',):
+        raise ValueError('Invalid memory llm_provider')
+    llm_model = memory.get('llm_model')
+    if llm_model is not None and (not isinstance(llm_model, str) or not llm_model.strip() or len(llm_model) > 150):
+        raise ValueError('Invalid memory llm_model')
+    if memory.get('embedding_provider', 'ollama') not in ('ollama',):
+        raise ValueError('Invalid memory embedding_provider')
+    emb_model = memory.get('embedding_model')
+    if emb_model is not None and (not isinstance(emb_model, str) or len(emb_model) > 150 or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._:/-]*', emb_model)):
+        raise ValueError('Invalid memory embedding_model')
+    emb_dim = memory.get('embedding_dimension')
+    if emb_dim is not None and (isinstance(emb_dim, bool) or not isinstance(emb_dim, int) or not 64 <= emb_dim <= 4096):
+        raise ValueError('Invalid memory embedding_dimension')
+    for key in (
+        'auto_extraction_enabled',
+        'auto_consolidation_enabled',
+        'infer',
+        'user_messages_only',
+        'deduplication_enabled',
+        'contradiction_detection',
+        'auto_update_enabled',
+        'auto_delete_enabled',
+        'exclude_expired_memories',
+        'audit_history_enabled',
+    ):
+        if key in memory and not isinstance(memory[key], bool):
+            raise ValueError(f'Invalid memory setting: {key}')
+    for key, low, high, kind in [
+        ('temperature', 0, 2, (int, float)),
+        ('max_tokens', 64, 32768, int),
+        ('timeout_seconds', 1, 300, (int, float)),
+        ('top_k', 1, 50, int),
+        ('threshold', 0, 1, (int, float)),
+        ('search_timeout_seconds', 0.5, 60, (int, float)),
+        ('embedding_timeout', 1, 120, (int, float)),
+        ('min_importance', 0, 1, (int, float)),
+        ('min_confidence', 0, 1, (int, float)),
+        ('max_memories_per_extraction', 1, 50, int),
+        ('deduplication_threshold', 0, 1, (int, float)),
+    ]:
+        if key in memory:
+            val = memory[key]
+            if isinstance(val, bool) or not isinstance(val, kind) or not low <= val <= high:
+                raise ValueError(f'Invalid memory setting: {key}')
+    for key, maximum in [('default_ttl_days', 3650), ('max_memories_per_user', 100000)]:
+        val = memory.get(key)
+        if val is not None and (isinstance(val, bool) or not isinstance(val, int) or not 1 <= val <= maximum):
+            raise ValueError(f'Invalid memory setting: {key}')
+    custom_inst = memory.get('custom_instructions')
+    if custom_inst is not None and (not isinstance(custom_inst, str) or len(custom_inst) > 20000):
+        raise ValueError('Invalid custom_instructions')
+    meta_filter = memory.get('metadata_filter')
+    if meta_filter is not None:
+        if not isinstance(meta_filter, dict) or 'user_id' in meta_filter:
+            raise ValueError('Invalid memory metadata_filter')
+    allowed_types = memory.get('allowed_memory_types')
+    if allowed_types is not None:
+        if not isinstance(allowed_types, list) or not allowed_types or any(t not in MEMORY_TYPES for t in allowed_types):
+            raise ValueError('Invalid allowed_memory_types')
 
 
 def load_runtime_config(path: Path = CONFIG_PATH) -> dict:
@@ -60,10 +174,7 @@ def load_runtime_config(path: Path = CONFIG_PATH) -> dict:
     if rag.get('chunk_overlap', 0) >= rag.get('chunk_size', 450):
         raise ValueError('Chunk overlap must be smaller than chunk size')
     memory = data.get('memory', {})
-    if not isinstance(memory, dict) or set(memory) - {'extraction_frequency'}:
-        raise ValueError('Invalid memory settings')
-    if memory.get('extraction_frequency', 'session_end') not in ('session_end', 'every_response'):
-        raise ValueError('Invalid extraction_frequency')
+    _validate_memory_section(memory)
     harness = data.get('harness', {})
     if not isinstance(harness, dict) or set(harness) - {'memory_enabled', 'rag_enabled', 'memory_prompt_recent_limit', 'stt_model', 'tts_model', 'tts_voice'}:
         raise ValueError('Invalid harness settings')

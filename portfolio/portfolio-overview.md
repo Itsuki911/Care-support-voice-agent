@@ -1,11 +1,13 @@
 # Care Support Voice Agent — ポートフォリオ技術解説・開発履歴
 
 > **対象範囲**: 本ドキュメントは `development plan/roadmap.md` および Git コミット履歴・各種設計資料に基づき、現時点で実装・検証済みの **Level 0 〜 Level 4** および **TEST-秘書モード（ローカル評価検証用）** の範囲をまとめています（未着手の **Level 3B の GCP 移行** は今後の展望としています）。  
-> **最終更新日**: 2026-11-27（Agent 設定画面の UI/UX 統一、基準コミット c035da6 からの変更を含む）
+> **最終更新日**: 2026-11-29（基準コミット 9461a23 と未コミットの変更を含む）
 
 ---
 
 ## 1. プロジェクト概要
+
+Google Calendar はローカルの MCP サーバーから予定を読み取れます。評価サイトの Agent 設定でサーバーを有効・無効にでき、予定取得は既存のセッション承認を経て実行します。OAuth は読み取り権限に限定し、予定の変更には対応していません。依存環境は `Test-LiveKit/calendar-mcp/` に分離し、認証情報は `.secrets/` に保存します。初期設定と認証手順は同ディレクトリの README を参照してください。実アカウントでの動作確認には利用者による OAuth 認可が必要です。
 
 **Care Support Voice Agent** は、介護支援などの対話業務を想定した **リアルタイム音声・テキスト対応 AI エージェント** の機能検証プロジェクトです。
 
@@ -200,6 +202,8 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 
 ## 4. 開発履歴（Git コミット履歴ベース）
 
+- 2026-11-29（未コミット・本変更）: Agent Memory の Mem0 OSS（`mem0ai==2.2.1` + `psycopg-pool` + `ollama`）対応を実装。`BaseMemoryService` 互換の `Mem0MemoryService`（`MEM0_TELEMETRY=False` 固定・Reranker 非採用・ユーザー分離・期限除外・PostgreSQL 監査履歴互換）、Alembic `0004_mem0_memory_schema`（`mem0_memories` / `mem0_memory_id_map` / `memory_history` 拡張）、冪等データ移行スクリプト（`scripts/migrate_memories_to_mem0.py`）、`factory.py` の `postgres` / `mem0` バックエンド切替、および評価サイト（`/config/agent` → 長期メモリ）の 7 セクション設定 UI・記憶タイプ別件数表示を追加。
+
 - 2026-11-27（基準 795788e からの変更）: メモリの extraction_frequency を追加。既定の終了ボタン時一括抽出と、各回答後の未処理分のバックグラウンド抽出を選択可能にし、重複防止とキュー満杯時の再投入を検証。
 
 - 2026-11-27（基準 795788e からの変更）: LLM 画面に temperature、reasoning_effort、max_tokens、prompt_caching を追加。新規セッションの OpenRouter リクエストへ渡し、未指定時の既存動作を維持。SDK オプションと回帰テストを検証。
@@ -221,6 +225,7 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 
 | 日付 | 主なコミット | 開発マイルストーン |
 | --- | --- | --- |
+| **2026-11-29** | 未コミット（基準 `9461a23`） | Calendar の読み取り専用 MCP と承認・設定切り替えを追加。MCP 通信、承認、設定のテストを実施 |
 | **2026-11-24** | 本変更（基準 `842613f`） | 全体の実行履歴モックと元の結果一覧への導線を追加 |
 | **2026-11-24** | `842613f` | 実験の比較条件とケース別スコアのモックを追加 |
 | **2026-11-24** | `81952d2` | アノテーション一覧と確認対象への導線を追加 |

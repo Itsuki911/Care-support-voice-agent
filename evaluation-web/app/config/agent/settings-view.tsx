@@ -19,7 +19,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { saveSettings } from "./actions";
-import type { Config, ModelComparison } from "./runtime-data";
+import MemorySettingsPanel from "./memory-settings-panel";
+import type { Config, MemoryOverview, ModelComparison } from "./runtime-data";
 
 const modelOptions: { id: string; tag: string; note: string }[] = [
   { id: "anthropic/claude-haiku-5.5", tag: "高速・安定", note: "応答速度と日本語品質のバランスが良好" },
@@ -46,6 +47,13 @@ type ToolMeta = {
 };
 
 const toolGroups: { title: string; badge: string; items: ToolMeta[] }[] = [
+  {
+    title: "MCP Server",
+    badge: "承認必須",
+    items: [
+      { name: "calendar_mcp", label: "Google Calendar", description: "Google Calendar の予定を MCP 経由で取得します（読み取り専用・要認証）", requiresApproval: true },
+    ],
+  },
   {
     title: "外部サービス（人の承認が必要）",
     badge: "承認必須",
@@ -78,7 +86,7 @@ const toolGroups: { title: string; badge: string; items: ToolMeta[] }[] = [
 
 const allToolNames = toolGroups.flatMap((g) => g.items.map((item) => item.name));
 
-type Memory = { counts: Record<string, number>; history: { action: string; created_at: string }[] } | null;
+type Memory = MemoryOverview | null;
 type Props = { settings: Config; comparisons: ModelComparison[] | null; memory: Memory };
 
 const sectionDefs = [
@@ -696,47 +704,7 @@ export default function AgentSettings({ settings, comparisons, memory }: Props) 
             )}
 
             {section === "メモリ" && (
-              <section className="card panel agent-panel">
-                <div className="panel-heading">
-                  <h2>長期メモリ抽出設定</h2>
-                  <span className={settings.harness.memory_enabled ? "agent-active" : "agent-badge-muted"}>
-                    {settings.harness.memory_enabled ? "メモリ有効" : "メモリ無効"}
-                  </span>
-                </div>
-                <p className="agent-panel-lead">
-                  ユーザーの好み・習慣・基本情報を会話から自動抽出し、PostgreSQL（pgvector）へ保存するタイミングを選びます。
-                </p>
-
-                <form action={submit} className="agent-live-form">
-                  <input type="hidden" name="section" value="memory" />
-                  <div className="agent-field">
-                    <label htmlFor="memory-freq">
-                      <span className="agent-field-title">
-                        記憶を抽出するタイミング <code className="agent-param-key">extraction_frequency</code>
-                      </span>
-                      <span className="agent-field-help">
-                        通常は「会話終了ボタン時」が低コストで安定します。「各回答後」は会話中でもリアルタイムに記憶を更新します。
-                      </span>
-                    </label>
-                    <select
-                      id="memory-freq"
-                      name="extraction_frequency"
-                      defaultValue={settings.memory.extraction_frequency}
-                    >
-                      <option value="session_end">会話終了ボタン時（推奨・低コスト） — session_end</option>
-                      <option value="every_response">各回答ごとに裏で抽出 — every_response</option>
-                    </select>
-                  </div>
-
-                  <p className="agent-callout-note">
-                    <Info size={16} />
-                    <span>
-                      <code>every_response</code> を選ぶと、AI の各回答後に未処理の発話をバックグラウンド抽出するため、LLM 呼び出し回数とコストが増える場合があります。
-                    </span>
-                  </p>
-                  {saveBar}
-                </form>
-              </section>
+              <MemorySettingsPanel settings={settings} onSubmit={submit} saveBar={saveBar} />
             )}
 
             {section === "ハーネス" && (
@@ -954,12 +922,38 @@ export default function AgentSettings({ settings, comparisons, memory }: Props) 
                           </tbody>
                         </table>
                       </div>
+                      {memory.type_counts && Object.keys(memory.type_counts).length > 0 && (
+                        <>
+                          <h3 className="agent-subheading">
+                            記憶タイプ別件数（{memory.active_backend ?? settings.memory.memory_backend}）
+                          </h3>
+                          <div className="table-wrap agent-table-wrap">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th scope="col">タイプ</th>
+                                  <th scope="col" className="agent-num-col">件数</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {Object.entries(memory.type_counts).map(([mtype, cnt]) => (
+                                  <tr key={mtype}>
+                                    <td><code>{mtype}</code></td>
+                                    <td className="agent-num-col">{cnt.toLocaleString("ja-JP")} 件</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
+                      )}
                       <h3 className="agent-subheading">最近の更新履歴</h3>
                       {memory.history.length ? (
                         <ul className="agent-memory-history">
                           {memory.history.map((item, i) => (
                             <li key={i}>
                               <span className="agent-badge-subtle">{item.action}</span>
+                              {item.backend && <span className="agent-badge-muted">{item.backend}</span>}
                               <time>
                                 {new Intl.DateTimeFormat("ja-JP", {
                                   dateStyle: "short",

@@ -228,3 +228,28 @@ uv run python scripts/benchmark_memory.py --iterations 15 --with-llm
 | **長期記憶サービス** | `PostgresMemoryService` | **`GCPMemoryBankService`** | `BaseMemoryService`（`memory/interfaces/memory_service.py`）の新規実装クラスを追加し、`memory/factory.py` で切り替え |
 | **Memory Manager / Agent 側** | `MemoryManager(BaseMemoryService)` | 変更不要 | `MemoryManager` および LiveKit Agent 側の呼び出しコードはインターフェース依存のため無修正 |
 | **Embedding モデル変更時** | `embeddinggemma-2:270m` (768次元) | 任意モデル | `memories.embedding_model` と `embedding_dimension` を保持しているため、モデル変更時は既存レコードの再 Embedding バッチを実行 |
+
+---
+
+## 9. Mem0 OSS バックエンド移行・切替・ロールバック手順
+
+`mem0ai==2.2.1` + ローカル PostgreSQL（pgvector / HNSW `mem0_memories` テーブル）+ Ollama（`embeddinggemma-2:270m`）+ OpenRouter（Reranker 非採用・テレメトリ `MEM0_TELEMETRY=False` 固定）の `Mem0MemoryService` を追加しました。
+
+### マイグレーション適用
+```powershell
+uv --directory Test-LiveKit run alembic upgrade head
+```
+- `mem0_memories`（HNSW + GIN + `user_id` インデックス）、`mem0_memory_id_map`、`memory_history.backend` / `external_memory_id` を作成します（既存 `memories` テーブルは非破壊）。
+
+### 既存データの移行（再抽出なし・dry-run / バックアップ対応）
+```powershell
+# 1. dry-run で移行対象件数と次元整合を確認
+uv --directory Test-LiveKit run python scripts/migrate_memories_to_mem0.py --dry-run
+
+# 2. バックアップ付きで本移行（再実行可能・冪等）
+uv --directory Test-LiveKit run python scripts/migrate_memories_to_mem0.py --backup export/memories_backup.json
+```
+
+### バックエンド切替とロールバック
+- **切替**: 評価サイト（`/config/agent` → `長期メモリ` → `memory_backend`）で `postgres` / `mem0` を切り替え、または環境変数 `MEMORY_BACKEND=mem0` を設定します（次回セッションから反映）。
+- **ロールバック**: `memory_backend` を `postgres` に戻すだけで即座に既存の `PostgresMemoryService` へ復帰できます（旧 `memories` テーブルは変更されません）。Mem0 運用中に追加された新規記憶を Legacy 側へ戻す場合は、`mem0_memories` および `memory_history`（`backend='mem0'`）から差分を抽出して復元します。

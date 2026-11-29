@@ -1,17 +1,20 @@
-"""Composition root for wiring PostgresMemoryService, MemoryManager, and MemoryBackgroundWorker."""
+"""Composition root for wiring PostgresMemoryService / Mem0MemoryService, MemoryManager, and Worker."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from database.config import MemorySettings
 from database.connection import DatabaseManager
+from memory.interfaces.memory_service import BaseMemoryService
 from memory.observability import NOOP_TRACER, MemoryTracer
 from memory.providers.llm_extractor import OpenRouterMemoryLLM
 from memory.providers.ollama_embedding import OllamaEmbeddingProvider
 from memory.repositories.postgres_repository import PostgresMemoryRepository
 from memory.services.consolidation import MemoryConsolidationService
 from memory.services.extraction import MemoryExtractionService
+from memory.services.mem0_memory_service import Mem0MemoryService
 from memory.services.memory_manager import MemoryManager, PostgresMemoryService
 from memory.services.retrieval import MemoryRetrievalService
 from workers.memory_worker import MemoryBackgroundWorker
@@ -24,10 +27,14 @@ class MemoryRuntime:
     repository: PostgresMemoryRepository
     embedding_provider: OllamaEmbeddingProvider
     llm: OpenRouterMemoryLLM
-    service: PostgresMemoryService
+    service: BaseMemoryService
     manager: MemoryManager
     worker: MemoryBackgroundWorker
     tracer: MemoryTracer = NOOP_TRACER
+
+    @property
+    def backend(self) -> str:
+        return self.settings.memory_backend
 
     async def close(self, *, drain_timeout: float = 20.0) -> None:
         await self.worker.stop(drain_timeout=drain_timeout)
@@ -37,10 +44,16 @@ class MemoryRuntime:
 def create_memory_runtime(
     settings: MemorySettings | None = None,
     *,
+    runtime_config: dict[str, Any] | None = None,
     tracer: MemoryTracer | None = None,
+    mem0_client: Any | None = None,
 ) -> MemoryRuntime:
-    """Build a complete local PostgreSQL + pgvector + Ollama memory runtime."""
-    cfg = settings or MemorySettings.from_env()
+    """Build a local PostgreSQL + pgvector memory runtime (Legacy Postgres or Mem0 OSS)."""
+    if settings is not None:
+        cfg = settings.with_runtime_overrides(runtime_config) if runtime_config else settings
+    else:
+        cfg = MemorySettings.from_env(runtime_config=runtime_config)
+
     active_tracer = tracer or NOOP_TRACER
     db = DatabaseManager(cfg.database_url)
     repository = PostgresMemoryRepository(db)
@@ -54,30 +67,48 @@ def create_memory_runtime(
         api_key=cfg.llm_api_key,
         model=cfg.llm_model,
         base_url=cfg.llm_base_url,
-        tracer=active_tracer,
-    )
-    retrieval = MemoryRetrievalService(
-        repository=repository,
-        embedding_provider=embedding_provider,
-        default_limit=cfg.default_search_limit,
-        default_min_similarity=cfg.similarity_threshold,
+        temperature=cfg.llm_temperature,
+        max_tokens=cfg.llm_max_tokens,
+        timeout_seconds=cfg.llm_timeout_seconds,
+        custom_instructions=cfg.custom_instructions,
         tracer=active_tracer,
     )
     extraction = MemoryExtractionService(extractor=llm, tracer=active_tracer)
-    consolidation = MemoryConsolidationService(
-        repository=repository,
-        embedding_provider=embedding_provider,
-        consolidator=llm,
-        tracer=active_tracer,
-    )
-    service = PostgresMemoryService(
-        repository=repository,
-        embedding_provider=embedding_provider,
-        retrieval_service=retrieval,
-        extraction_service=extraction,
-        consolidation_service=consolidation,
-        tracer=active_tracer,
-    )
+
+    service: BaseMemoryService
+    if cfg.memory_backend == "mem0":
+        service = Mem0MemoryService(
+            settings=cfg,
+            db=db,
+            repository=repository,
+            extraction_service=extraction,
+            consolidator=llm,
+            mem0_client=mem0_client,
+            tracer=active_tracer,
+        )
+    else:
+        retrieval = MemoryRetrievalService(
+            repository=repository,
+            embedding_provider=embedding_provider,
+            default_limit=cfg.default_search_limit,
+            default_min_similarity=cfg.similarity_threshold,
+            tracer=active_tracer,
+        )
+        consolidation = MemoryConsolidationService(
+            repository=repository,
+            embedding_provider=embedding_provider,
+            consolidator=llm,
+            tracer=active_tracer,
+        )
+        service = PostgresMemoryService(
+            repository=repository,
+            embedding_provider=embedding_provider,
+            retrieval_service=retrieval,
+            extraction_service=extraction,
+            consolidation_service=consolidation,
+            tracer=active_tracer,
+        )
+
     manager = MemoryManager(service)
     worker = MemoryBackgroundWorker(manager)
     return MemoryRuntime(
