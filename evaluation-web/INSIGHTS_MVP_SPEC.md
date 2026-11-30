@@ -3,202 +3,113 @@
 対象リポジトリ: https://github.com/Itsuki911/Care-support-voice-agent  
 対象サイト: `evaluation-web/`  
 設計日: 2026-11-29  
+改訂日: 2026-11-30  
 状態: MVP設計（実装前）
 
 ## 1. Coding Agentへの指示
 
-既存の評価サイトに、Langfuse Topicsを参考としたConversation Insights機能を追加する。本書に従い、大量のTraceデータの取得・解析、分類結果の可視化、LLMによる要約・改善提案までを一貫して実装する。
+既存の評価サイトに、Langfuse Topics SDKを利用したConversation Insights機能を追加する。本書に従い、大量のTraceデータの取得・解析、分類結果の可視化、LLMによる要約・改善提案までを一貫して実装する。
 
 実装開始前に既存の評価サイト、Langfuse接続処理、LiveKit Agent、設定管理、DeepEval評価、依存関係を確認する。既存の機能・UI・設定保存方式を尊重し、不要な変更を避ける。既存の実装と本書に差異がある場合は、実装上の判断と理由を記録する。API仕様・モデルの利用可否・ライブラリのライセンスは実装時に公式情報で確認すること。
 
 ## 2. 目的とスコープ
 
-目的は、会話ログの数値を表示するだけではなく、ユーザーが何を求め、会話がどう終わり、どのような問題が発生しているかを理解し、Agentの改善につなげることである。
+Langfuse Cloud HobbyをTrace管理・Topics解析の共通基盤として採用する。既存Traceと同じプロジェクト・リージョンを利用できるか実装前に確認し、接続先を無断変更しない。
 
-MVPでは以下に限定する。
+- Langfuse TopicsでIntent、Sentiment、Outcome、Issuesの意味抽出・Embedding・クラスタリング・命名を実行する。
+- Python Topics SDK（公開のread-only API）からトピック・要約・割当を取得し、独自UIで可視化する。
+- 散布図は公開SDK/APIから座標を取得できる場合はそのまま使用し、取得できない場合のみEmbedding/UMAPで独自座標を生成する。
+- 軽量LLMで要約とSystem Prompt / New Tool / Agent Harnessの改善案を生成する。現行Agent設定は読み取り専用で渡す。
+- 結果・レポート・履歴を保存し、将来の解析モジュール追加に対応する。
 
-- LangfuseからTrace、Observation等の必要なデータを取得し、正規化する。
-- Langfuse Topicsの4観点に相当するIntent、Sentiment、Outcome、Issuesを抽出する。
-- 各観点で類似内容をまとめ、トピック名、件数、割合、代表Traceを生成する。
-- 4観点の分類結果をツリーマップ・散布図として表示する。
-- 軽量API LLMを用いて、分類結果に基づく要約と改善案を作成する。
-- 改善案の対象はシステムプロンプト、新規Tool、Agent Harnessの3種類とする。
-- 改善提案時に現在のAgent設定を読み取り専用コンテキストとして渡す。
-- 解析結果、要約、改善案、実行履歴を保存する。
-- 将来、新しい解析モジュールを追加できる共通インターフェースを確立する。
-
-Langfuse Topicsの非公開内部処理の完全再現は目的としない。本書では公開されている4観点と可視化の考え方を参考に、独立した解析エンジンを構築する。
-
-対象外: DuckDB、ローカルLLM/Ollama、新規のRust・C++実装、独自の大規模分散基盤、25項目すべてのInsights、改善案の自動適用、任意コード実行Tool。Prefect、SetFit、GiNZA、PM4Py、Ray Data、TEI、statsmodels、rupturesは今回のMVPでは導入しない。
+独自の4観点抽出LLM、BERTopic、HDBSCAN、トピック命名処理、Jev、Self-hosted LangfuseはMVP対象外。Langfuse Topicsのモデル設定はCloud側で行う。改善案の自動適用・任意コード実行も対象外。
 
 ## 3. 技術スタック
 
 | レイヤー | 採用技術 | 役割 |
 |---|---|---|
-| 解析言語 | Python | 解析エンジン |
-| Web | 既存Next.js / React / TypeScript | Insights画面 |
-| グラフ | Recharts | Treemap / ScatterChart |
-| API | FastAPI | Webと解析エンジンの接続 |
-| スキーマ | Pydantic | データ・Tool・LLM出力の検証 |
-| データ取得 | Langfuse API | Trace・Observation・必要なScore取得 |
-| データ処理 | Polars | 正規化、集計、増分処理 |
-| 保存形式 | Parquet | 列指向データ・解析済み特徴量 |
-| 原本・大容量保存 | Object Storage | 必要な原本・Parquet等の管理 |
-| メタデータ保存 | PostgreSQL | Run、分類結果、要約、改善案等 |
-| 個人情報保護 | Presidio + 日本語向け認識ルール | 匿名化・秘匿情報除外 |
-| 意味抽出 | 小型API LLM | Traceごとの4観点抽出 |
-| Embedding | Embedding API | 意味ベクトル生成 |
-| トピック分析 | BERTopic | 類似内容のクラスタリング・トピック抽出 |
-| 次元削減 | UMAP | 散布図用2次元座標生成 |
-| クラスタリング | HDBSCAN | 類似トピックのグループ化 |
-| Agent | LangGraph / LangChain Tools | 要約、追加解析判断、改善提案 |
-| LLM Gateway | OpenRouter | APIモデル切替 |
-| 品質評価 | DeepEval + 独自テスト | 抽出品質・根拠・改善案の検証 |
-| Observability | Langfuse | Insights自身の処理観測 |
+| Trace管理・Topics解析 | Langfuse Cloud Hobby | 4観点抽出、Embedding、クラスタリング、トピック命名 |
+| データ取得 | Langfuse Python SDK / 公開Topics REST API | 読み取り専用でTopics・要約・割当・必要なTrace取得 |
+| バックエンド | Python / FastAPI / Pydantic | 取得、検証、共通スキーマ、API |
+| Web / グラフ | 既存Next.js / React / TypeScript / Recharts | Treemap / ScatterChart |
+| 集計 | Polars | SDK結果の整形、件数・割合、増分処理 |
+| 保存 | PostgreSQL / Parquet / Object Storage | Run、結果、レポート、必要な大容量データ |
+| 個人情報保護 | Presidio + 日本語向け認識ルール | 外部送信前の匿名化・秘匿情報除外 |
+| 散布図（条件付き） | 公開座標優先 / Embedding API + umap-learn | 公開座標が取得不可の場合のみ自前で2次元化 |
+| Insights Agent | LangGraph / LangChain Tools / OpenRouter | 要約・改善提案 |
+| 品質・観測 | DeepEval / 独自テスト / Langfuse | 品質評価・実行観測 |
 
-BERTopicの内部でUMAP・HDBSCANを利用できるため、重複する処理を別々に実装しない。データ規模に応じて小規模向けのフォールバックを設ける。ライセンス、既存環境との互換性、モデルID・料金は実装時に確認する。
+SDKのバージョンを固定し、Topicsのunstable APIをアダプターで隔離する。SDKに必要な公開エンドポイントが未実装の場合のみ公開REST APIを利用する。非公開UI APIの利用は禁止。
 
 ## 4. 全体アーキテクチャ
 
 ```mermaid
 flowchart TD
-    A[Langfuse Trace / Observation / Score] --> B[Ingestion and Preprocessing]
-    B --> C[Small API LLM: four-facet extraction]
-    C --> D[Embedding API]
-    D --> E[BERTopic / UMAP / HDBSCAN]
-    E --> F[Polars aggregation and result storage]
-    F --> G[FastAPI: topics and chart data]
-    F --> H[Read-only analytics tools]
-    H <--> I[LangGraph Insights Agent]
-    J[Current Agent configuration snapshot] --> I
-    I --> K[Summary and recommendations storage]
-    K --> L[FastAPI: report data]
-    G --> M[Next.js Insights UI]
-    L --> M
+    A[Existing Agent Trace] --> B[Langfuse Cloud Hobby]
+    B --> C[Topics: four facets / embedding / clustering / naming]
+    C --> D[Python Topics SDK / public REST API]
+    D --> E[Normalize and validate topics / summaries / assignments]
+    E --> F{Public scatter coordinates available?}
+    F -- Yes --> G[Use native coordinates]
+    F -- No --> H[Embed summaries / UMAP]
+    G --> I[Polars aggregation and result storage]
+    H --> I
+    I --> J[FastAPI chart data]
+    I --> K[Read-only analytics tools]
+    K <--> L[LangGraph Insights Agent]
+    M[Current Agent configuration snapshot] --> L
+    L --> N[Summary and recommendations storage]
+    N --> O[FastAPI report data]
+    J --> P[Next.js Insights UI]
+    O --> P
 ```
 
-分類・集計・グラフ用データ生成とLLMレポート生成を分離する。要約生成に失敗しても分類結果とグラフは表示でき、レポートだけ再実行できる設計とする。LLMは数値やグラフ座標の生成主体にせず、コードが計算した結果を解釈する。
+Topics解析はCloud側で非同期に実行される。独自バックエンドは解析開始を保証するものではなく、公開APIで取得可能な結果を同期する。レポート失敗時も取得済みトピックとグラフを表示できること。
 
 ## 5. データ取得と正規化
 
-### 5.1 Langfuse連携
+既存のLangfuse接続設定・認証情報を再利用する。Cloud上のTopicsを設定し、対象Traceのフィルタ、サンプリング、モデル接続、4観点の有効化を確認する。SDKの読み取りAPIは現時点ではcurrent live-mapのトピック・要約・割当が対象であり、任意期間のsnapshot作成・解析起動をSDKで実行できるとは仮定しない。Cloud UIで必要な設定を実施する。
 
-既存の接続設定および認証情報管理を再利用する。既存サイトではObservations API v2、Scores API v3を利用しているが、Insightsに必要な会話入出力・親子関係・エラー等の取得方法は実装時点のAPI仕様を確認する。
-
-- 期間指定、Agent/環境等のフィルタ、ページング、タイムアウト、再試行、レート制限への対応。
-- 必要なフィールドのみ取得し、APIキーや不要なメタデータを解析対象に含めない。
-- Trace IDをキーとしてObservationを関連付け、会話を時系列で復元する。
-- TraceとSessionは別単位として扱う。MVPの集計単位はTraceとし、Session全体が取得できない場合は会話全体について断定しない。
-- 中断・未完了Trace、取得失敗、欠損データを区別する。
-- Insights Agent自身のTraceは元の会話分析から除外し、自己分析による再帰を防ぐ。
-
-### 5.2 正規化スキーマ（例）
-
-| フィールド | 内容 |
-|---|---|
-| project_id / agent_id / environment | 対象識別子 |
-| trace_id / session_id | Trace・Session識別子 |
-| started_at / ended_at | UTC日時（UIはJST等で表示） |
-| messages | role、本文、時刻、順序を含む必要最小限の発話 |
-| tool_events | Tool名、結果、エラー分類、必要な観測情報 |
-| status / scores | 実行状態・既存評価スコア（存在時） |
-| config_version | 記録時点の設定版（存在時） |
-| content_hash | 分析入力の変更検出用 |
-
-会話本文・Tool入出力は匿名化してから外部APIに送信する。Presidioを導入するだけで日本語の個人情報保護が完了するとはみなさない。日本語の氏名・住所・電話番号・介護分野固有情報等の認識精度を検証し、匿名化できないデータは外部送信しない方針を取る。
+- Facet、topic、summary、assignment、必要なTrace/Observation/Scoreを公開APIで取得する。実際のメソッド名・フィールド・ページングは固定したSDK版で確認する。
+- プロジェクト、map、facet、topic ID、Trace ID、取得時刻、対象期間、割当状態、要約、取得可能な件数・座標を正規化する。
+- 期間・Agent・環境のフィルタがAPIで対応しない場合は取得済みデータからの集計範囲を明示し、Cloudのクラスタ再生成と混同しない。
+- APIのタイムアウト、429、認証・権限エラー、未解析・未割当、欠損、同期途中の更新を区別する。Insights自身のTraceを元の分析対象から除外する。
+- CloudへのTrace送信前および追加の外部モデル送信前に匿名化・許可確認を行う。既に送信済みのデータが後処理で匿名化されたとはみなさない。実介護データの利用は承認後に限定する。
 
 ## 6. 4観点の意味抽出
 
-| 観点 | 内容 | トピック例 |
-|---|---|---|
-| Intent | ユーザーが実現したいこと | 予定確認、情報検索、生活相談、操作依頼 |
-| Sentiment | 観測された発言に表れる感情・態度 | 中立、肯定的、困惑、不満 |
-| Outcome | Trace内で確認できる目的達成状況 | 達成、部分達成、未達成、判定不能 |
-| Issues | 会話・Agent処理上の問題 | タスク実行エラー、意図誤認識、知識不足、冗長な回答 |
+| 観点 | 内容 |
+|---|---|
+| Intent | ユーザーの目的 |
+| Sentiment | 発話から観測される感情・態度 |
+| Outcome | 目的達成状況 |
+| Issues | 会話・Agent処理上の問題 |
 
-上記は固定の全カテゴリではなく例である。IntentとIssues等の具体的なトピックはデータから発見する。SentimentやOutcomeの上位分類を安定化する必要があれば、限定した分類体系を設ける。感情を心理状態として断定せず、Outcomeは根拠不足時にUnknownとする。
-
-### 6.1 Analysis LLM
-
-小型・低コストのAPI LLMを利用する。ローカル推論は使用しない。モデルは設定で差し替えられるようにし、特定モデルへの固定依存を避ける。
-
-原則、1 Traceにつき1回の構造化出力リクエストで4観点を同時に抽出する。必要最小限の匿名化済み発話と実行イベントを渡し、Trace JSON原本の不要なフィールドを送信しない。並列処理はレート制限と予算内で実行する。
-
-出力例（サンプル）:
-
-```json
-{
-  "trace_id": "trace_001",
-  "intent": [{"text": "予定を変更したい", "evidence_ids": ["msg_01"]}],
-  "sentiment": [{"text": "操作の失敗に困惑している表現", "evidence_ids": ["msg_03"]}],
-  "outcome": [{"text": "予定変更が未達成", "evidence_ids": ["tool_01"]}],
-  "issues": [{"text": "予定変更Toolの実行エラー", "evidence_ids": ["tool_01"]}]
-}
-```
-
-- Pydanticで出力検証し、JSON不正時は制限付き再試行を行う。
-- 根拠がない観点はUnknown、問題なしはNo Issuesとして区別する。API失敗はUnknownに混ぜず処理状態として保存する。
-- 同一Traceに複数のIntent・Issues等を許容する。SentimentやOutcomeも複数場面がある場合は根拠とともに保持できるようにする。
-- 入力ハッシュ、モデルID、抽出プロンプト版、スキーマ版でキャッシュを管理する。未処理または変更されたTraceだけを再解析する。
-- 抽出時の実行時間、入力・出力トークン、費用、再試行数、失敗数を記録する。
+Cloud TopicsのSummary / Embedding / GroupingモデルをLangfuse側で設定し、独自Analysis LLMやJevは使用しない。分類ラベルを事前固定せず、Cloudが発見したトピック名・説明・要約・割当を使用する。公開APIの取得可能範囲に従い、同一map内では原則1 Traceにつき各facet最大1 topicというCloud側の仕様を維持する。未割当、未解析、取得失敗、根拠不足を混同しない。SDK取得結果のスキーマ検証とキャッシュを実装する。
 
 ## 7. トピック解析と可視化データ生成
 
-### 7.1 Embedding・クラスタリング
+### 7.1 座標取得の優先順位
 
-1. 観点別に抽出文を集める。
-2. No Issues、Unknownなどの特別な状態を通常のクラスタから分離する。
-3. API Embeddingモデルで各抽出文をベクトル化し、モデル版・入力ハッシュでキャッシュする。
-4. 観点ごとにBERTopic等でクラスタリングする。必要に応じてUMAP・HDBSCANの設定を調整する。
-5. クラスタの代表文・キーワードを取得する。
-6. 代表文に基づき、軽量LLMでトピック名・短い説明を生成する（全Traceを再投入しない）。
-7. Polarsで件数・割合等を集計し、UMAP等で散布図用の2次元座標を計算する。
+1. 固定SDK版と公開REST APIのレスポンスを実際に検証し、散布図用の点座標がTrace/Facet/Topicに対応付けて取得可能か確認する。
+2. 取得可能ならnative座標をそのまま使用する。UMAP・独自Embeddingは導入しない。
+3. 取得不可の場合のみ、取得済みfacet要約を匿名化・検証してEmbedding APIでベクトル化し、umap-learnでfacetごとに2次元座標を生成する。既存ベクトルが公開APIで取得できるなら再利用する。
+4. 独自座標はLangfuseの座標と一致する保証がないため、UIに独自投影と明示する。クラスタの所属・名称はCloudの割当を維持し、BERTopic/HDBSCANによる再分類は行わない。
+5. サンプル不足・要約欠損・費用上限では散布図を非表示にし、Treemapを維持する。UMAP設定とモデル・入力ハッシュ・乱数シードを保存し再計算を抑える。
 
-100 Traceを初期検証規模とする。観点別の有効データが少ない場合、クラスタを強制的に生成しない。少量データでは既知ラベルによる集計、その他/未分類、散布図の非表示等のフォールバックを利用する。UMAPの近傍数はサンプル数に合わせる。クラスタ外の点は保持する。クラスタ名や座標はRun間で変化し得るため、永続的なトピックIDとRun固有のIDを区別するか、MVPではRunごとの比較に限定する。
+### 7.2 件数・割合
 
-### 7.2 件数の定義
+トピック件数は取得した割当のユニークTrace IDを集計する。分母は当該map/facetの取得可能な有効Trace数とし、未割当・未解析・取得漏れ・サンプリングの範囲を明示する。Cloud全体の数値とローカル取得部分の数値を混同しない。代表Traceは公開要約・割当から選ぶ。グラフ座標をLLMに生成させない。
 
-- トピック件数: トピックに割り当てられたユニークTrace ID数。
-- 割合: トピック件数 / 当該観点の有効な分析済みTrace数。分母と除外数をUIに表示する。
-- 複数ラベルの場合、トピック別件数の合計はユニークTrace数を超える場合がある。
-- ツリーマップの面積はトピック割当件数を基準とし、面積比とユニークTrace比が異なる場合は明示する。
-- 散布図は原則、観点ごとの抽出文・割当を1点とする。複数割当のTraceが複数点になることを表示する。点の座標は次元削減結果であり、絶対的な評価値ではない。
-- Unknown、No Issues、未処理、処理失敗を区別して表示する。
+### 7.3 共通結果スキーマ
 
-### 7.3 共通結果スキーマ（例）
-
-```json
-{
-  "run_id": "insights_run_001",
-  "analysis_type": "topics",
-  "schema_version": "1",
-  "facet": "issues",
-  "total_traces": 100,
-  "analyzed_traces": 100,
-  "unknown_count": 5,
-  "no_issue_count": 20,
-  "topics": [
-    {
-      "topic_id": "issues_01",
-      "label": "タスク実行エラー",
-      "description": "Tool実行時に失敗したケース",
-      "trace_count": 50,
-      "representative_trace_ids": ["trace_001", "trace_032"]
-    }
-  ],
-  "points": [
-    {"trace_id": "trace_001", "topic_id": "issues_01", "x": 1.24, "y": -0.36}
-  ]
-}
-```
-
-数値・IDは設計例であり、実際の解析結果ではない。集計値は必ずコードによって算出する。
+Run ID、map ID、facet、取得時刻、対象期間、件数・分母・欠損数、topics（ID・label・description・trace_count・代表Trace ID）、points（trace_id・topic_id・x・y）、coordinate_source（native / local_umap / unavailable）、取得範囲・状態、schema_versionを保持する。CloudのトピックIDや座標が更新される場合に備えRunごとのスナップショットを保存する。
 
 ## 8. Insights Agent（要約・改善提案）
 
 ### 8.1 モデルと制御
 
-Insights LLMにはGPT-6 Luna、Claude Haiku 5.5等の軽量APIモデルを候補とする。実際のモデルID・価格・構造化出力対応は実装時に確認する。Analysis LLMとInsights LLMの設定は独立させる。
+Insights LLMにはGPT-6 Luna、Claude Haiku 5.5等の軽量APIモデルを候補とする。実際のモデルID・価格・構造化出力対応は実装時に確認する。Cloud Topicsのモデル設定と独自Insights LLMの設定は独立させる。
 
 LangGraphで以下の流れを制御する。
 
@@ -278,21 +189,17 @@ APIキー、トークン、認証情報、利用者の個人情報は渡さな�
 
 実際の根拠ID・件数はプログラム側で照合する。再試行を提案する場合は副作用のあるToolの重複実行防止等も考慮する。効果は検証前には仮説として扱う。
 
-## 9. 保存・増分処理
+## 9. 保存・増分処理とHobby管理
 
 | 層 | 保存内容 |
 |---|---|
-| Bronze | 必要な取得原本。保存期間・アクセス制御を適用し、不要な原本は保持しない |
-| Silver | 匿名化・正規化されたTrace、抽出結果、Embedding等のParquet |
-| Gold | トピック集計、割当、座標、代表Trace、Run情報、レポート、設定スナップショット |
+| Bronze | 必要最小限のSDK取得原本（保持期間・アクセス制御適用） |
+| Silver | 正規化済みTopics・要約・割当、必要時のみEmbedding/座標のParquet |
+| Gold | トピック集計、代表Trace、Run、レポート、設定スナップショット |
 
-ローカル開発時のストレージ実装を将来的なGCP Object Storage等への移行から分離する。PostgreSQLはRun管理・検索・レポート等に使用し、大容量データはParquet/Object Storageへ分離する。
+PostgreSQLでRun・同期状態・レポートを管理し、大容量データはParquet/Object Storageへ分離する。プロジェクト・map・facet・IDで重複排除し、取得時刻・データ版・ハッシュでキャッシュする。Cloud側の再グループ化で割当や名称が変わり得るため、同期時に差分・削除・更新を検証する。過去Runを上書きしない。
 
-- Trace IDだけでなくプロジェクト等を含む名前空間で重複排除する。
-- 取得カーソルと更新日時、入力ハッシュを管理し、遅延到着・更新にも対応する。
-- 抽出とEmbeddingは増分処理とする。クラスタリングは対象期間の蓄積特徴量を用いた再計算が必要になる場合があるため、増分抽出とクラスタ更新を分離する。
-- Run結果の整合性を確保するため、入力データ版・モデル版・設定版・乱数シード・処理日時を保存する。
-- 過去のRunは上書きせず、再実行時に新規Runまたは明示的な再生成履歴を保存する。
+Cloud Hobbyは2026-11-30確認時点で月50,000 units、30日データアクセス、2ユーザー。Topicsの新規facet要約は1件1 unit（4 facetならTraceあたり4 units）、Trace等の利用分も同じプラン枠を消費し、モデルプロバイダー費用は別途発生する。実際の契約・制限・利用可能性は対象アカウントで確認する。Cloudのフィルタ・サンプリング・予算設定を活用し、初期100 Traceで検証する。上限に達する場合は同期/追加処理を停止または縮小し、有料プランへ自動移行しない。30日を超える履歴は許可されたローカル保存分のみ参照し、Cloudから取得できると仮定しない。
 
 ## 10. APIと実行管理
 
@@ -300,7 +207,7 @@ APIキー、トークン、認証情報、利用者の個人情報は渡さな�
 
 | Method | Endpoint | 役割 |
 |---|---|---|
-| POST | `/insights/runs` | 分析Runの作成（期間・Agent・設定指定） |
+| POST | `/insights/runs` | 取得可能なTopics結果の同期Run作成（期間・Agent・設定指定） |
 | GET | `/insights/runs` | 実行履歴の取得 |
 | GET | `/insights/runs/{run_id}` | 進捗・状態・件数 |
 | GET | `/insights/runs/{run_id}/topics?facet=issues` | 分類・グラフデータ |
@@ -308,9 +215,9 @@ APIキー、トークン、認証情報、利用者の個人情報は渡さな�
 | GET | `/insights/runs/{run_id}/report` | 要約・改善案 |
 | POST | `/insights/runs/{run_id}/report/retry` | レポートのみ再生成 |
 
-分析RunはHTTPリクエストと分離して実行する。MVPではPostgreSQL等で永続的なジョブ状態を管理し、単一のワーカー構成から開始する。FastAPIのインメモリBackgroundTasksのみを永続ジョブ基盤として扱わない。重複実行防止、再試行、失敗からの復旧、タイムアウトを実装する。
+同期RunはHTTPリクエストと分離して実行する。Cloud側のTopics実行をこのAPIが起動するとはみなさない。MVPではPostgreSQL等で永続的なジョブ状態を管理し、単一のワーカー構成から開始する。FastAPIのインメモリBackgroundTasksのみを永続ジョブ基盤として扱わない。重複実行防止、再試行、失敗からの復旧、タイムアウトを実装する。
 
-状態例: `queued`, `ingesting`, `extracting`, `embedding`, `clustering`, `topics_ready`, `generating_report`, `completed`, `partial_failed`, `failed`。
+状態例: `queued`, `syncing`, `awaiting_cloud_topics`, `normalizing`, `projecting_if_needed`, `topics_ready`, `generating_report`, `completed`, `partial_failed`, `failed`。
 
 フロントエンドはポーリング等で進捗を取得する。大規模な散布図は表示件数を制限し、サンプリング時にはその旨と全件数を明示する。集計結果は全有効データから計算する。
 
@@ -337,18 +244,16 @@ APIキー、トークン、認証情報、利用者の個人情報は渡さな�
 
 ## 12. 設定項目
 
-Analysis LLMとInsights LLMを独立設定とする。既存の設定画面に合わせてInsights用設定の保存方法を設計する。
-
 | 設定領域 | 項目例 |
 |---|---|
-| Analysis LLM | model、temperature（対応時）、max_output_tokens、並列数、再試行数 |
+| Cloud接続 | 既存base URL、project、認証情報参照、SDK版 |
+| Topics同期 | map/facet、取得期間、ページサイズ、再試行、同期頻度 |
+| Cloud管理 | Hobbyプラン、Cloud UI上のモデル・フィルタ・サンプリング（設定手順を文書化。読み取りAPIから変更しない） |
+| Scatter | coordinate_source=auto（native優先）、条件付きEmbedding model/batch_size、UMAP n_neighbors/random_seed |
 | Insights LLM | model、temperature（対応時）、max_output_tokens、最大Tool Call、最大反復数 |
-| Embedding | model、batch_size |
-| Topics | min_cluster_size、UMAP n_neighbors、random_seed、代表Trace数 |
-| Limits | Run予算、実行時間上限、取得上限、Tool応答上限 |
-| Privacy | 匿名化ポリシー、保存期間、外部送信制約 |
+| Limits / Privacy | Run予算、実行時間、取得上限、匿名化、保持期間、外部送信制約 |
 
-プロバイダー側で未対応のパラメータは送信しない。モデルや主要パラメータの変更時は、どのキャッシュを無効化するかを明確にする。
+独自Analysis LLM・BERTopic・HDBSCANの設定項目は作成しない。座標取得可能性は実装時に検証し、nativeが利用可能ならUMAP関連依存を導入しない。
 
 ## 13. 拡張可能な共通インターフェース
 
@@ -394,9 +299,9 @@ Care-support-voice-agent/
     │   ├── base.py
     │   ├── registry.py
     │   └── topics/
-    │       ├── extractor.py
-    │       ├── embedding.py
-    │       ├── clustering.py
+    │       ├── sdk_adapter.py
+    │       ├── normalization.py
+    │       ├── projection.py          # UMAPは必要な場合のみ
     │       ├── aggregation.py
     │       └── visualization.py
     ├── context/
@@ -427,47 +332,34 @@ Care-support-voice-agent/
 
 ## 16. テストと受入条件
 
-初期検証は100件のTraceを想定する。実データが使えない場合は個人情報を含まない合成データを使用する。件数が増えた場合の処理時間・メモリ・費用も別途測定する。
+初期100 Trace（実データが利用不可なら合成データ）でCloud Topicsの4観点・SDK連携を検証する。Cloud側モデルやプラン設定が利用不可ならブロッカーを明記し、独自分類で黙って代替しない。
 
-| テスト | 確認事項 |
-|---|---|
-| Unit | Trace正規化、重複排除、4観点出力検証、件数・割合、欠損処理 |
-| NLP/Topics | 人手ラベルとの比較、代表文の妥当性、クラスタの解釈可能性、少量データ時の挙動 |
-| Visualization | Treemap面積、散布図座標、フィルタ、関連Traceの対応 |
-| LLM | 要約の事実整合性、改善案の根拠、設定との整合性、構造化出力成功率 |
-| Integration | Langfuse→保存→解析→API→UIの全経路、進捗・再実行 |
-| Failure | API障害、レート制限、LLM失敗、ワーカー停止、部分結果表示 |
-| Security | 個人情報、Prompt Injection、読み取り専用制約、アクセス範囲 |
-| Performance | 100件を基準に、より大きなデータで時間・メモリ・API費用・キャッシュ効果を測定 |
+- SDKの認証、ページング、公開スキーマ、map/facet、割当とCloud UIの照合、未割当・欠損・429・API変更。
+- native座標取得可否の実測と記録。取得可能時はUMAP不要、取得不可時のみ独自投影を実行。座標欠損時もTreemap表示を維持する。
+- 集計件数・割合・代表Trace・UIの整合性、取得範囲の表示。
+- レポートの事実整合性、設定との整合性、根拠ID照合、読取専用制約、Prompt Injection・匿名化。
+- 増分同期、重複排除、再試行、部分失敗、ワーカー停止復旧、Hobby利用枠・モデル料金・時間計測、既存機能の回帰確認。
 
-暫定品質目標（保証値ではない）: 意図分類精度90%以上、要約の事実整合性95%以上、問題検出再現率85%以上、構造化出力成功率99%以上。100件で希少な問題の再現率を十分評価できない場合は失敗Traceを追加する。Analysis LLMとInsights LLMの品質・費用は別々に測定し、改善案の妥当性は人手レビューも併用する。
-
-受入条件:
-
-- 4観点の分類結果が実データまたは明示されたテストデータから生成される。
-- トピック件数とグラフが保存済みの割当データに一致する。
-- 同じ解析済み入力の再実行で不要なLLM・Embedding呼び出しが発生しない。
-- 現在設定を考慮した3カテゴリの改善案が、検証可能な根拠とともに表示される（改善不要の場合はその旨を表示）。
-- 要約失敗時も分類・グラフが閲覧でき、レポートのみ再実行可能。
-- 既存の評価サイト・Agent動作に回帰がない。
-- 各処理の費用・時間・失敗が記録され、秘密情報が公開されない。
+要約失敗時もトピック表示を維持し、レポートのみ再実行可能とする。結果の一致は同じmap/facet・取得時点・対象集合で検証し、独自座標の完全一致は受入条件としない。
 
 ## 17. 実装順序
 
-1. 既存コード・API・データスキーマ・設定管理の確認と実装計画の作成。
-2. Pythonサービス、共通スキーマ、Storage、Run管理の構築。
-3. Langfuse取得、正規化、匿名化、増分キャッシュの実装。
-4. 小型API LLMによる4観点抽出、Embedding、BERTopic、集計・座標生成の実装。
-5. FastAPIと既存Next.jsを接続し、4観点・Treemap・Scatter・Trace参照を実装。
-6. 設定コンテキスト取得、読取専用Tool、LangGraph、要約・改善案を実装。
-7. 保存・再実行・エラー処理・観測を統合。
-8. 100 TraceでのE2Eテスト、品質・性能評価、既存機能の回帰テスト、起動手順の文書化。
+1. 既存Trace接続、Cloud Hobbyアカウント、リージョン、プロジェクト、Topics利用可否、モデル接続と費用を確認する。
+2. Cloud UIでTopicsの4観点・フィルタ・サンプリングを設定し、100 Traceで初期解析する。
+3. SDK版を固定し、公開Topics APIアダプター・同期Run管理・正規化・保存を実装する。
+4. 公開座標取得の実測結果を記録する。native取得不可の場合のみEmbedding/UMAPを実装する。
+5. Polars集計、FastAPI、既存Next.jsのTreemap/Scatter/Trace参照を実装する。
+6. 現行Agent設定、読み取り専用Tool、LangGraph、要約・改善案を実装する。
+7. エラー・増分処理・費用管理・プライバシーを統合し、E2E・回帰テストを実施する。
 
 ## 18. 参考資料
 
 - Langfuse: https://langfuse.com/docs/observability/features/topics
 - Langfuse OSS: https://github.com/langfuse/langfuse
-- BERTopic: https://maartengr.github.io/BERTopic/
+- Langfuse SDK: https://langfuse.com/docs/api-and-data-platform/features/query-via-sdk
+- Langfuse API: https://api.reference.langfuse.com/
+- Langfuse Pricing: https://langfuse.com/pricing
+- UMAP (conditional): https://umap-learn.readthedocs.io/
 - Polars: https://docs.pola.rs/
 - Presidio: https://microsoft.github.io/presidio/
 - LangGraph: https://github.com/langchain-ai/langgraph
@@ -477,8 +369,6 @@ Care-support-voice-agent/
 
 ## 19. 最終方針
 
-**大量のTrace解析 → 構造化された分類・集計結果 → 軽量LLMによる要約・改善案 → フロントエンド** の導線を確立する。
+**Langfuse Cloud Hobby Topics → Python Topics SDK → 集計・可視化 → 軽量LLMによる要約・改善提案 → Insights UI** を確立する。
 
-MVPではTopicsの4観点に集中する。LLMは意味抽出と解釈を担い、数値計算・クラスタリング・可視化データ生成はコードで行う。すべてを同一のLLMに投入する方式は採用しない。将来のInsights追加はこの基盤上で行い、改善案の自動適用は今回の対象外とする。
-
-本書は会話で合意した設計を整理し、API契約・保存スキーマ・ジョブ状態・テスト等の未確定事項を実装用の提案として補ったものである。コード変更・実測評価・リポジトリへのPushは行っていない。
+解析の主体はLangfuse Topicsとし、独自分類エンジンを作らない。公開座標を優先し、取得不可の場合のみUMAPを採用する。CloudアカウントでのTopics有効化・SDK実測・座標取得可否・実際の費用は実装前に検証する。本改訂は設計書のみの変更であり、Cloud設定やアプリコードは変更しない。
