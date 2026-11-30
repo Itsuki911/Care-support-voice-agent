@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from uuid import uuid4
 import logging
 import os
 import subprocess
@@ -327,6 +328,11 @@ def run_post_session_pipeline(
                 employee_id=resolved_employee_id,
                 session_type=resolved_type,
             )
+            tracker = getattr(judge_model, "judge_cost_tracker", None)
+            judge_cost = tracker.total() if tracker is not None else None
+            evaluation_run_id = uuid4().hex
+            summary["evaluation_run_id"] = evaluation_run_id
+            summary["evaluation_cost_usd"] = judge_cost
             summary["judge_model"] = judge_id
             summary["eval_version"] = eval_version
             summary["deepeval_scores"] = [
@@ -350,6 +356,8 @@ def run_post_session_pipeline(
                     host=host,
                     public_key=pk,
                     secret_key=sk,
+                    evaluation_run_id=evaluation_run_id,
+                    evaluation_cost_usd=judge_cost,
                 )
                 summary["langfuse_scores_posted"] = posted
         except Exception as exc:

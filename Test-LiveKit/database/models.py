@@ -69,6 +69,9 @@ class ConversationModel(Base):
         String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     session_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    trace_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    trace_span_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    livekit_item_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     role: Mapped[str] = mapped_column(String(32), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

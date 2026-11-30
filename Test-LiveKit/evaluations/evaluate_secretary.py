@@ -112,6 +112,15 @@ def load_local_transcript(
 
 def build_judge_model(model_id: str | None = None) -> tuple[str, Any]:
     from deepeval.models import OpenAIModel
+    from evaluations.judge_cost import JudgeCostTracker
+
+    class CostTrackingOpenAIModel(OpenAIModel):
+        def _update_llm_span_from_completion(self, completion, messages):
+            try:
+                self.judge_cost_tracker.record(completion)
+            except Exception:
+                pass  # Cost accounting must never interrupt evaluation.
+            return super()._update_llm_span_from_completion(completion, messages)
 
     resolved_model = (
         model_id
@@ -122,12 +131,15 @@ def build_judge_model(model_id: str | None = None) -> tuple[str, Any]:
     openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     openai_key = os.getenv("OPENAI_API_KEY", "").strip()
     if openrouter_key:
-        return resolved_model, OpenAIModel(
+        model = CostTrackingOpenAIModel(
             model=resolved_model,
             api_key=openrouter_key,
             base_url="https://openrouter.ai/api/v1",
             temperature=0.0,
+            generation_kwargs={"extra_body": {"usage": {"include": True}}},
         )
+        model.judge_cost_tracker = JudgeCostTracker()
+        return resolved_model, model
     if openai_key:
         return resolved_model, OpenAIModel(
             model=resolved_model,
@@ -622,6 +634,8 @@ def post_scores_to_langfuse(
     public_key: str,
     secret_key: str,
     http_client: httpx.Client | None = None,
+    evaluation_run_id: str | None = None,
+    evaluation_cost_usd: float | None = None,
 ) -> int:
     base_url = host.strip().rstrip("/")
     headers = {
@@ -652,6 +666,10 @@ def post_scores_to_langfuse(
                 "passed": bool(r.passed),
             },
         }
+        if evaluation_run_id:
+            body["metadata"]["evaluation_run_id"] = evaluation_run_id
+            if evaluation_cost_usd is not None:
+                body["metadata"]["evaluation_cost_usd"] = evaluation_cost_usd
         try:
             if http_client is not None:
                 resp = http_client.post(url, json=body, headers=headers)

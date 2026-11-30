@@ -6,6 +6,14 @@ from time import time_ns
 from opentelemetry import trace
 
 
+def current_trace_context():
+    """会話イベントの親となる有効な OTel コンテキストのみを記録する。"""
+    ctx = trace.get_current_span().get_span_context()
+    if not ctx.is_valid:
+        return None, None
+    return f"{ctx.trace_id:032x}", f"{ctx.span_id:016x}"
+
+
 class SessionMonitor:
     def __init__(self, provider, session_id, *, mode='voice'):
         self.tracer = provider.get_tracer('care-support.level0') if provider else None

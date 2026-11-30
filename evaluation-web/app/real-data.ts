@@ -1,12 +1,34 @@
 import "server-only";
+import { observationCost } from "./observation-metrics";
 import { readdir, readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { cookies } from "next/headers";
 import { dateRange, getLangfuseConnection } from "./dashboard-data";
 
 export type Source = "Langfuse Cloud" | "ローカル export" | "取得失敗";
-export type Observation = { id: string; traceId: string; sessionId?: string; startTime: string; endTime?: string | null; parentObservationId?: string | null; type?: string; name?: string; level?: string; model?: string | null; totalCost?: number | null; latency?: number | null };
-export type Score = { id: string; name: string; value: number; timestamp: string; dataType?: string; subject?: { kind: string; id: string; traceId?: string }; metadata?: { eval_config_version?: string; judge_model_id?: string; passed?: boolean } };
+export type Observation = {
+  id: string;
+  traceId: string;
+  sessionId?: string;
+  startTime: string;
+  endTime?: string | null;
+  parentObservationId?: string | null;
+  type?: string;
+  name?: string;
+  level?: string;
+  model?: string | null;
+  totalCost?: number | null;
+  inputCost?: number | null;
+  outputCost?: number | null;
+  costDetails?: Record<string, number> | null;
+  latency?: number | null;
+  inputUsage?: number | null;
+  outputUsage?: number | null;
+  totalUsage?: number | null;
+  statusMessage?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
+export type Score = { id: string; name: string; value: number; timestamp: string; dataType?: string; subject?: { kind: string; id: string; traceId?: string }; metadata?: { eval_config_version?: string; judge_model_id?: string; passed?: boolean; evaluation_run_id?: string; evaluation_cost_usd?: number } };
 type Result<T> = { source: Source; data: T[] };
 type Range = { start: Date; end: Date };
 const root = resolve(process.cwd(), "../export");
@@ -74,7 +96,7 @@ export async function getObservations(range: Range, filter?: { sessionId?: strin
     if (filter?.sessionId) params.sessionId = filter.sessionId;
     if (filter?.traceId) params.traceId = filter.traceId;
     if (!filter?.sessionId && !filter?.traceId) { params.fromStartTime = range.start.toISOString(); params.toStartTime = range.end.toISOString(); }
-    return { source: "Langfuse Cloud", data: (await fetchPages<Observation>("/api/public/v2/observations", params)).filter(validObs) };
+    return { source: "Langfuse Cloud", data: (await fetchPages<Observation>("/api/public/v2/observations", params)).filter(o => validObs(o) && (!filter?.sessionId || o.sessionId === filter.sessionId) && (!filter?.traceId || o.traceId === filter.traceId)) };
   } catch {
     const all = await localObservations();
     return { source: all.length ? "ローカル export" : "取得失敗", data: all.filter(o => filter?.sessionId ? o.sessionId === filter.sessionId : filter?.traceId ? o.traceId === filter.traceId : inRange(o.startTime, range)) };
@@ -96,13 +118,13 @@ export const period = (range: Range) => {
   const format = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" });
   return `${format.format(range.start)} – ${format.format(new Date(+range.end - 1))} JST`;
 };
-export const usd = (n: number | null) => n === null ? "N/A" : `$${n.toFixed(4)}`;
+export const usd = (n: number | null) => n === null ? "N/A" : `$${n.toFixed(n > 0 && n < 0.0001 ? 8 : 4)}`;
 export function groupTraces(obs: Observation[]) {
   const groups = new Map<string, Observation[]>();
   for (const o of obs) { const items = groups.get(o.traceId) || []; items.push(o); groups.set(o.traceId, items); }
   return [...groups].map(([id, items]) => {
     items.sort((a, b) => a.startTime.localeCompare(b.startTime));
-    const costs = items.filter(o => o.type === "GENERATION" && o.name === "llm_request" && typeof o.totalCost === "number" && Number.isFinite(o.totalCost)).map(o => o.totalCost as number);
+    const costs = items.filter(o => o.type === "GENERATION" && o.name === "llm_request").map(observationCost).filter((cost): cost is number => cost !== null);
     return { id, sessionId: items.find(o => o.sessionId)?.sessionId, time: items[0].startTime, model: [...new Set(items.filter(o => o.type === "GENERATION" && o.model).map(o => o.model))].join(", ") || "N/A", cost: costs.length ? costs.reduce((a,b) => a+b, 0) : null, errors: items.filter(o => o.level === "ERROR").length, items };
   }).sort((a, b) => b.time.localeCompare(a.time));
 }

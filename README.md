@@ -1,6 +1,129 @@
 # Care Support Voice Agent
 
-介護支援を想定した音声エージェントの機能検証プロジェクトです。LiveKit をリアルタイム会話基盤に、OpenRouter を LLM 接続に使用し、必要に応じて Gmail の検索・読み取り・送信をツールとして利用できます。
+介護支援を想定した音声エージェントの機能検証プロジェクトです。LiveKit をリアルタイム会話基盤に、OpenRouter を LLM 接続に使用し、長期記憶（PostgreSQL + pgvector / Mem0 OSS）、ローカル RAG、Gmail・Google Calendar・Web 検索ツール（Human-in-the-Loop 承認付き）、および評価・観測サイト（`evaluation-web/`）を備えています。
+
+---
+
+## 起動コマンド一覧（クイックリファレンス）
+
+すべてのコマンドは **リポジトリ直下（`Care-support-voice-agent/`）** からそのまま実行できます（Windows PowerShell / macOS / Linux 共通）。
+
+### 1. 初回セットアップ（依存関係・DB・Ollama）
+
+```powershell
+# Python 依存関係（Test-LiveKit）
+uv --directory Test-LiveKit sync --locked
+
+# DB マイグレーション適用（PostgreSQL + pgvector + Mem0 テーブル）
+uv --directory Test-LiveKit run alembic upgrade head
+
+# Ollama 埋め込みモデル取得（Memory / RAG 用）
+ollama pull embeddinggemma-2:270m
+
+# フロントエンド依存関係
+npm --prefix fronted-test ci
+npm --prefix evaluation-web install
+```
+
+### 2. 音声・テキスト会話の起動（別々のターミナルで 3 つ起動）
+
+```powershell
+# ターミナル 1：LiveKit Agent 本体
+uv --directory Test-LiveKit run agent.py dev
+
+# ターミナル 2：ローカルトークンサーバー（http://127.0.0.1:8000）
+uv --directory Test-LiveKit run uvicorn token_server:app --host 127.0.0.1 --port 8000
+
+# ターミナル 3：ブラウザ会話 UI（http://localhost:5173）
+npm --prefix fronted-test run dev
+```
+
+### 3. 評価・観測・Agent 設定サイト（`evaluation-web/`）
+
+```powershell
+# 評価・設定管理画面（http://127.0.0.1:3000）
+npm --prefix evaluation-web run dev
+
+# （本番ビルド起動する場合）
+npm --prefix evaluation-web run build
+npm --prefix evaluation-web run start
+
+# （Voice Agent Lab 管理 API を起動する場合：http://127.0.0.1:8010/api/v1）
+uv --directory Test-LiveKit run uvicorn api.app:app --host 127.0.0.1 --port 8010 --reload
+```
+
+### 4. コンソール単体起動（ブラウザ不要）
+
+```powershell
+# テキスト対話のみ
+uv --directory Test-LiveKit run agent.py console --text
+
+# マイク・スピーカーを使った音声対話
+uv --directory Test-LiveKit run agent.py console
+
+# オーディオ機器一覧の確認（LiveKit CLI 導入時）
+lk agent console --list-devices
+```
+
+### 5. 外部ツール OAuth 認証（初回またはトークン更新時）
+
+```powershell
+# Gmail ツール OAuth 認証（.secrets/gmail-token.json を生成）
+uv --directory Test-LiveKit run gmail_auth.py
+
+# Google Calendar MCP 依存環境構築・OAuth 認証（.secrets/calendar-token.json を生成）
+uv sync --directory Test-LiveKit/calendar-mcp
+uv --directory Test-LiveKit/calendar-mcp run ../calendar_auth.py
+```
+
+### 6. Agent Memory（Mem0 移行・ベンチマーク・状態確認）
+
+```powershell
+# Legacy memories → Mem0 (mem0_memories) 移行 dry-run
+uv --directory Test-LiveKit run python scripts/migrate_memories_to_mem0.py --dry-run
+
+# バックアップ付き本移行（再実行可能・旧テーブル非破壊）
+uv --directory Test-LiveKit run python scripts/migrate_memories_to_mem0.py --backup export/memories_backup.json
+
+# PostgreSQL メモリ件数・履歴の確認
+uv --directory Test-LiveKit run python memory_dashboard.py
+
+# メモリ検索・抽出性能ベンチマーク
+uv --directory Test-LiveKit run python scripts/benchmark_memory.py --iterations 15
+uv --directory Test-LiveKit run python scripts/benchmark_memory.py --iterations 15 --with-llm
+```
+
+### 7. 評価・Langfuse エクスポート
+
+```powershell
+# Langfuse セッション / トレースのエクスポート
+uv --directory Test-LiveKit run python export_langfuse_session.py <SESSION_ID>
+uv --directory Test-LiveKit run python export_langfuse_trace.py <TRACE_ID>
+
+# 音声エージェント総合評価レポート生成
+uv --directory Test-LiveKit run python -m evaluations.evaluate_voice_agent
+
+# TEST-秘書モード（固定ケース / 会話全体 DeepEval 評価）
+uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --case-id SEC-03 --session-id <SESSION_ID>
+uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode conversation --employee-id EMP-1001 --session-id <SESSION_ID>
+```
+
+### 8. テスト・型検査・ビルド確認
+
+```powershell
+# Python テスト一式
+uv --directory Test-LiveKit run --locked pytest -q
+
+# 会話 UI（fronted-test）のビルド・テスト
+npm --prefix fronted-test run build
+npm --prefix fronted-test run test
+
+# 評価サイト（evaluation-web）の型検査・ビルド
+npm --prefix evaluation-web run typecheck
+npm --prefix evaluation-web run build
+```
+
+---
 
 ## 開発方針：ローカル作業（2026-11-18）
 
@@ -74,8 +197,9 @@ Gmail 機能には Google OAuth 2.0 の追加設定が必要です。添付フ�
 
 | パス | 内容 |
 | --- | --- |
-| [`Test-LiveKit/`](./Test-LiveKit/) | Python 製 LiveKit Agent、Gmail ツール、トークンサーバー、テスト |
-| [`fronted-test/`](./fronted-test/) | Vite + TypeScript + LiveKit Client SDK の検証用ブラウザ UI |
+| [`Test-LiveKit/`](./Test-LiveKit/) | Python 製 LiveKit Agent、Memory（PostgreSQL / Mem0）、RAG、Gmail/Calendar/Web ツール、トークンサーバー、テスト |
+| [`fronted-test/`](./fronted-test/) | Vite + TypeScript + LiveKit Client SDK の検証用ブラウザ会話 UI |
+| [`evaluation-web/`](./evaluation-web/) | Next.js 製 評価・観測・Agent 設定管理サイト（Voice Agent Lab） |
 
 ## ローカル起動
 

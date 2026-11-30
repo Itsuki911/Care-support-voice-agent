@@ -9,7 +9,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from session_monitor import SessionMonitor
+from session_monitor import SessionMonitor, current_trace_context
 from trace_export import ReportingExporter
 from prompt_config import load_prompt
 
@@ -89,6 +89,25 @@ def test_usage_snapshots_and_final_turn_metrics():
     assert attrs['turn.state'] == 'interrupted'
     assert attrs['turn.metrics.e2e_latency'] == 1.2
     assert 'PRIVATE' not in str(sink.get_finished_spans())
+    provider.shutdown()
+
+
+def test_conversation_trace_context_matches_recorded_turn_parent():
+    sink = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(sink))
+    monitor = SessionMonitor(provider, 'session')
+    captured = []
+    handlers = {}
+    session = SimpleNamespace(on=lambda name: lambda fn: handlers.setdefault(name, fn))
+    monitor.bind(session, on_conversation_item=lambda event: captured.append(current_trace_context()))
+    item = ChatMessage(role='assistant', content=['private'])
+    with provider.get_tracer('test').start_as_current_span('agent_turn') as parent:
+        handlers['conversation_item_added'](SimpleNamespace(item=item))
+    span = next(s for s in sink.get_finished_spans() if s.name == 'conversation_turn')
+    assert captured == [(f'{span.context.trace_id:032x}', f'{span.parent.span_id:016x}')]
+    assert span.parent.span_id == parent.get_span_context().span_id
+    assert span.attributes['turn.id'] == item.id
     provider.shutdown()
 
 

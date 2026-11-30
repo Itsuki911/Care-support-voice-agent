@@ -33,6 +33,9 @@ class ConversationMessage(BaseModel):
     id: uuid.UUID | None = None
     user_id: str = Field(min_length=1, max_length=128)
     session_id: str = Field(min_length=1, max_length=255)
+    trace_id: str | None = Field(default=None, max_length=32)
+    trace_span_id: str | None = Field(default=None, max_length=16)
+    livekit_item_id: str | None = Field(default=None, max_length=255)
     role: Literal["user", "assistant", "system"]
     content: str = Field(min_length=1)
     created_at: datetime | None = None

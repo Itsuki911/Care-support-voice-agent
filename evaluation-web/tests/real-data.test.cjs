@@ -13,7 +13,10 @@ function load({ fetch, exportsByDirectory = {} }) {
     readdir: async directory => Object.keys(exportsByDirectory[directory] || {}),
     readFile: async file => JSON.stringify(exportsByDirectory[path.dirname(file)][path.basename(file)]),
   };
-  const customRequire = name => name === 'node:fs/promises' ? virtualFs : name === 'next/headers' ? { cookies: async () => ({ get: () => undefined }) } : name === './dashboard-data' ? { getLangfuseConnection: () => ({ base: new URL('https://example.test'), headers: {} }), dateRange: () => ({}) } : require(name);
+  const metricsSource = fs.readFileSync(path.join(__dirname, '../app/observation-metrics.ts'), 'utf8');
+  const metrics = {};
+  vm.runInNewContext(ts.transpileModule(metricsSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: metrics, require, Number, Object });
+  const customRequire = name => name === './observation-metrics' ? metrics : name === 'node:path' ? path.posix : name === 'node:fs/promises' ? virtualFs : name === 'next/headers' ? { cookies: async () => ({ get: () => undefined }) } : name === './dashboard-data' ? { getLangfuseConnection: () => ({ base: new URL('https://example.test'), headers: {} }), dateRange: () => ({}) } : require(name);
   vm.runInNewContext(js, { exports, require: customRequire, process: { cwd: () => '/workspace/evaluation-web' }, fetch, URL, AbortSignal, Date, Intl, Map, Set, Number, Array, JSON });
   return exports;
 }
@@ -54,4 +57,12 @@ test('Cloud が空でもローカルの古いデータに切り替えない', as
   const result = await lib.getObservations(range);
   assert.equal(result.source, 'Langfuse Cloud');
   assert.equal(result.data.length, 0);
+});
+
+test('入力・出力コストを補完し、別セッションは除外する', async () => {
+  const data = [{ ...obs, totalCost: null, inputCost: 0.003, outputCost: 0.002 }, { ...obs, id: 'o2', sessionId: 'other', traceId: 'other', totalCost: 9 }];
+  const lib = load({ fetch: async () => ({ ok: true, json: async () => ({ data, meta: {} }) }) });
+  const result = await lib.getObservations(range, { sessionId: 's1' });
+  assert.equal(result.data.length, 1);
+  assert.equal(lib.groupTraces(result.data)[0].cost, 0.005);
 });

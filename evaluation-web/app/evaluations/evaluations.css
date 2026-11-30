@@ -11,3 +11,14 @@ tr:last-child .evaluation-run-id { border-bottom: 0; }
 @media (max-width: 560px) {
   .evaluation-counters { grid-template-columns: 1fr; }
 }
+.observation-list a.evaluation-detail-link {
+  display: inline-block;
+  padding: 7px 12px;
+  border: 1px solid #b8cbe6;
+  border-radius: 7px;
+  background: #f4f8ff;
+  color: #075ac9;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.observation-list a.evaluation-detail-link:hover { background: #e4efff; }

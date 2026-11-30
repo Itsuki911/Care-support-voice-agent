@@ -38,7 +38,7 @@ from agent_runtime_config import load_runtime_config
 from rag.factory import RAGRuntime, RAGSettings, create_rag_runtime
 from rag.livekit_adapter import RAGTools
 from rag.observability import RAGTracer
-from session_monitor import SessionMonitor
+from session_monitor import SessionMonitor, current_trace_context
 from database.config import MemorySettings
 from database.connection import DatabaseManager
 from secretary.repository import SecretaryRepository
@@ -737,10 +737,15 @@ async def entrypoint(ctx: JobContext) -> None:
         text_content = getattr(item, "text_content", None)
         text = text_content() if callable(text_content) else str(text_content or "")
         if text.strip():
+            trace_id, trace_span_id = current_trace_context()
+            item_id = getattr(item, "id", None)
             recorded_messages.append(
                 ConversationMessage(
                     user_id=get_memory_user_id(),
                     session_id=session_id,
+                    trace_id=trace_id,
+                    trace_span_id=trace_span_id,
+                    livekit_item_id=item_id if isinstance(item_id, str) and len(item_id) <= 255 else None,
                     role=role,
                     content=text.strip(),
                 )
