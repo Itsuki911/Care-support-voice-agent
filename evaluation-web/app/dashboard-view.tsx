@@ -1,6 +1,7 @@
 "use client";
 
 import Sidebar from "./sidebar";
+import Link from "next/link";
 import { useState } from "react";
 import {
   BarChart3, CalendarDays, Database, FileText, House,
@@ -56,7 +57,7 @@ export default function DashboardView({ data }: { data: Data }) {
             </div>
             <div className="date-picker">
               <button type="button" className="date" aria-expanded={open} aria-controls="dashboard-date-picker" onClick={() => setOpen(!open)}><CalendarDays size={19} /> {dateKey(data.start)} – {dateKey(new Date(data.end).getTime() - 1)} JST</button>
-              {open && <form id="dashboard-date-picker" className="date-popover" action="/" method="get">
+              {open && <form id="dashboard-date-picker" className="date-popover" action="/" method="get" onSubmit={() => { document.cookie = `dashboard_from=${encodeURIComponent(from)}; Path=/; Max-Age=31536000; SameSite=Lax`; document.cookie = `dashboard_to=${encodeURIComponent(to)}; Path=/; Max-Age=31536000; SameSite=Lax`; }}>
                 <strong>表示期間（日本時間）</strong>
                 <label>開始日<input type="date" name="from" required value={from} onChange={event => setFrom(event.target.value)} /></label>
                 <label>終了日<input type="date" name="to" required value={to} onChange={event => setTo(event.target.value)} /></label>
@@ -95,11 +96,11 @@ export default function DashboardView({ data }: { data: Data }) {
               <p>安全性テストの実データは未接続です。</p>
             </section>}
             {(overview || tab === "最近の変更") && <section className="card panel">
-              <div className="panel-heading"><h2>最近のセッション</h2></div>
+              <div className="panel-heading"><h2>最近のセッション</h2><Link href="/sessions">すべて見る →</Link></div>
               <div className="table-wrap"><table><thead><tr>
                 {["セッションID", "日時（JST）", "LLM", "評価スコア", "安全性"].map((label) => <th key={label} scope="col">{label}</th>)}
               </tr></thead><tbody>{data.sessions.map(({ id, time, model, score }) => <tr key={id}>
-                <td>{id}</td><td>{date(time)}</td><td>{model}</td><td>{score?.toFixed(2) ?? "N/A"}</td><td><span className="status">未取得</span></td>
+                <td><Link href={`/sessions/${encodeURIComponent(id)}`}>{id}</Link></td><td>{date(time)}</td><td>{model}</td><td>{score?.toFixed(2) ?? "N/A"}</td><td><span className="status">未取得</span></td>
               </tr>)}</tbody></table></div>
             </section>}
             {overview && <section className="card panel">

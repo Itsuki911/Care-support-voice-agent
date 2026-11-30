@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 from database.config import load_memory_env
+from database.test_db_guard import validate_separate_test_database
 from rag.factory import RAGSettings, create_rag_runtime
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "rag_documents"
@@ -41,7 +42,10 @@ async def _live_env_available(settings: RAGSettings) -> bool:
 def test_rag_end_to_end_postgres_pgvector_and_ollama():
     async def scenario():
         load_memory_env()
-        test_db_url = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL")
+        test_db_url = os.getenv("TEST_DATABASE_URL", "").strip()
+        if not test_db_url:
+            pytest.skip("TEST_DATABASE_URL is not configured")
+        validate_separate_test_database(test_db_url, os.getenv("DATABASE_URL"))
         settings = RAGSettings.from_env(database_url_override=test_db_url)
         if not await _live_env_available(settings):
             pytest.skip("Local PostgreSQL or Ollama is not reachable")

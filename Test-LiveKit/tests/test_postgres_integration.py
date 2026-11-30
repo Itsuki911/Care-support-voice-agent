@@ -16,6 +16,7 @@ from sqlalchemy import text
 
 from database.config import load_memory_env, normalize_async_database_url
 from database.connection import DatabaseManager
+from database.test_db_guard import validate_separate_test_database
 from database.models import Base
 from memory.models.memory import (
     ConsolidationAction,
@@ -36,7 +37,10 @@ from memory.services.retrieval import MemoryRetrievalService
 def _get_test_db_url() -> str | None:
     load_memory_env()
     url = os.getenv("TEST_DATABASE_URL", "").strip()
-    return normalize_async_database_url(url) if url else None
+    if not url:
+        return None
+    validate_separate_test_database(url, os.getenv("DATABASE_URL"))
+    return normalize_async_database_url(url)
 
 
 def _get_ollama_url() -> str:

@@ -1,93 +1,27 @@
 import Link from "next/link";
-import { MessageCircle, Search } from "lucide-react";
-import { sessions } from "../demo-data";
-import { formatUsd } from "../format-usd";
 import Sidebar from "../sidebar";
-import { demoSessionId, session } from "./demo-session";
+import { paginate, Pages } from "../pagination";
+import { avg, getObservations, getScores, groupTraces, jst, period, scoreTrace, selectedRange, usd } from "../real-data";
 import "../observation-list.css";
 
+export const dynamic = "force-dynamic";
 export const metadata = { title: "セッション一覧 | Voice Agent Lab" };
-
-const rows = [
-  ...sessions.map((row) => ({ ...row, date: "2025-01-21", status: "評価完了" })),
-  { id: "sess_demo_text", date: "2025-01-20", time: "16:35", model: "gpt-4o-mini", score: null, status: "未評価" },
-  { id: "sess_demo_voice", date: "2025-01-20", time: "09:20", model: "gpt-4o", score: null, status: "評価失敗" },
-];
-const models = [...new Set(rows.map(({ model }) => model))].sort();
-const statuses = ["評価完了", "未評価", "評価失敗"];
-const totalTurnCost = session.turns.reduce((total, turn) => total + turn.costUsd, 0);
-
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
-export default async function SessionsPage({ searchParams }: { searchParams: SearchParams }) {
+export default async function SessionsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
-  const q = typeof params.q === "string" ? params.q.trim() : "";
-  const model = models.find((option) => option === params.model) ?? "";
-  const status = statuses.find((option) => option === params.status) ?? "";
-  const ascending = params.sort === "oldest";
-  const matching = rows.filter((row) => row.id.toLowerCase().includes(q.toLowerCase()) &&
-    (!model || row.model === model) && (!status || row.status === status));
-  if (ascending) matching.reverse();
-
-  const pageSize = 5;
-  const pageCount = Math.max(1, Math.ceil(matching.length / pageSize));
-  const requestedPage = typeof params.page === "string" ? Number(params.page) : 1;
-  const page = Number.isSafeInteger(requestedPage) ? Math.min(pageCount, Math.max(1, requestedPage)) : 1;
-
-  function pageHref(nextPage: number) {
-    const query = new URLSearchParams();
-    if (q) query.set("q", q);
-    if (model) query.set("model", model);
-    if (status) query.set("status", status);
-    if (ascending) query.set("sort", "oldest");
-    if (nextPage > 1) query.set("page", String(nextPage));
-    return query.size ? `/sessions?${query}` : "/sessions";
-  }
-
-  return <div className="shell">
-    <Sidebar section="sessions" />
-    <main className="observation-list">
-      <header>
-        <div className="heading"><span className="home"><MessageCircle size={27} /></span><div>
-          <h1>セッション一覧</h1><p>会話セッションの実行情報と評価状況</p>
-        </div></div>
-        <div className="environment">環境 <strong>Development</strong><span>モックデータ</span></div>
-      </header>
-
-      <div className="content">
-        <section className="card panel">
-          <h2>検索条件</h2>
-          <form action="/sessions" className="observation-filters">
-            <label>セッションID<input name="q" type="search" placeholder="sess_…" defaultValue={q} /></label>
-            <label>モデル<select name="model" defaultValue={model}><option value="">すべて</option>{models.map((option) => <option key={option}>{option}</option>)}</select></label>
-            <label>評価状態<select name="status" defaultValue={status}><option value="">すべて</option>{statuses.map((option) => <option key={option}>{option}</option>)}</select></label>
-            <label>開始日時<select name="sort" defaultValue={ascending ? "oldest" : "latest"}><option value="latest">新しい順</option><option value="oldest">古い順</option></select></label>
-            <div className="observation-filter-actions"><button type="submit"><Search size={16} /> 検索</button><Link href="/sessions">条件を解除</Link></div>
-          </form>
-        </section>
-        <section className="card panel">
-          <div className="panel-heading"><h2>検索結果</h2><span>{matching.length} 件</span></div>
-          {matching.length === 0 ? <p className="observation-list-empty">一致するセッションがありません。</p> :
-            <div className="table-wrap"><table aria-label="セッション検索結果">
-              <thead><tr>{["セッションID", "開始日時（JST）", "LLM", "Agent設定", "評価状態", "評価スコア", "発話コスト小計（USD）"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-              <tbody>{matching.slice((page - 1) * pageSize, page * pageSize).map((row) => {
-                const hasDetail = row.id === demoSessionId;
-                return <tr key={row.id}>
-                  <td>{hasDetail ? <Link href={`/sessions/${row.id}`}>{row.id}</Link> : row.id}</td>
-                  <td>{row.date.replaceAll("-", "/")} {row.time}</td><td>{row.model}</td>
-                  <td>{hasDetail ? session.agentConfig : "N/A"}</td>
-                  <td><span className="status" data-evaluation={row.status}>{row.status}</span></td>
-                  <td>{row.score?.toFixed(2) ?? "N/A"}</td><td>{formatUsd(hasDetail ? totalTurnCost : null)}</td>
-                </tr>;
-              })}</tbody>
-            </table></div>}
-          {pageCount > 1 && <nav className="observation-list-pages" aria-label="検索結果のページ">
-            {page > 1 && <Link href={pageHref(page - 1)}>前へ</Link>}
-            <span>{page} / {pageCount} ページ</span>
-            {page < pageCount && <Link href={pageHref(page + 1)}>次へ</Link>}
-          </nav>}
-        </section>
-      </div>
-    </main>
-  </div>;
+  const range = await selectedRange();
+  const [observations, scores] = await Promise.all([getObservations(range), getScores(range, true)]);
+  const term = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";
+  const grouped = new Map<string, ReturnType<typeof groupTraces>>();
+  for (const trace of groupTraces(observations.data)) if (trace.sessionId) grouped.set(trace.sessionId, [...(grouped.get(trace.sessionId) || []), trace]);
+  const rows = [...grouped].map(([id, traces]) => {
+    const traceIds = new Set(traces.map(t => t.id));
+    const numbers = scores.data.filter(s => (s.subject?.kind === "session" && s.subject.id === id) || traceIds.has(scoreTrace(s) || "")).map(s => s.value);
+    const costs = traces.flatMap(t => t.cost === null ? [] : [t.cost]);
+    return { id, time: traces.map(t => t.time).sort()[0], models: [...new Set(traces.flatMap(t => t.model === "N/A" ? [] : t.model.split(", ")))].join(", ") || "N/A", score: avg(numbers), cost: costs.length ? costs.reduce((a, b) => a + b, 0) : null, count: traces.length };
+  }).filter(row => !term || row.id.toLowerCase().includes(term) || row.models.toLowerCase().includes(term)).sort((a,b) => b.time.localeCompare(a.time));
+  const paging = paginate(rows, params.page);
+  return <div className="shell"><Sidebar section="sessions" /><main className="observation-list"><header><div><h1>セッション一覧</h1><p>対象期間: {period(range)}</p></div></header><div className="content">
+    <section className="card panel"><p>観測: {observations.source} · 評価: {scores.source}</p><form action="/sessions" className="observation-filters"><label>セッションID・モデル<input type="search" name="q" defaultValue={term} /></label><div className="observation-filter-actions"><button type="submit">検索</button><Link href="/sessions">条件を解除</Link></div></form></section>
+    <section className="card panel"><div className="panel-heading"><h2>検索結果</h2><span>{rows.length} 件</span></div>{rows.length === 0 ? <p>対象期間に取得できたセッションはありません。</p> : <div className="table-wrap"><table><thead><tr><th>セッションID</th><th>期間内の観測開始（JST）</th><th>モデル</th><th>トレース</th><th>評価平均</th><th>計測コスト小計</th></tr></thead><tbody>{paging.rows.map(row => <tr key={row.id}><td><Link href={`/sessions/${encodeURIComponent(row.id)}`}>{row.id}</Link></td><td>{jst(row.time)}</td><td>{row.models}</td><td>{row.count}</td><td>{row.score?.toFixed(2) ?? "N/A"}</td><td>{usd(row.cost)}</td></tr>)}</tbody></table></div>}<Pages page={paging.page} total={paging.total} path="/sessions" q={term} /><p>評価は該当トレースの記録済みスコアです。期間外に評価された結果も含みます。</p></section>
+  </div></main></div>;
 }
