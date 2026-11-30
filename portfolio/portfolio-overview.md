@@ -1,7 +1,7 @@
 # Care Support Voice Agent — ポートフォリオ技術解説・開発履歴
 
 > **対象範囲**: 本ドキュメントは `development plan/roadmap.md` および Git コミット履歴・各種設計資料に基づき、現時点で実装・検証済みの **Level 0 〜 Level 4** および **TEST-秘書モード（ローカル評価検証用）** の範囲をまとめています（未着手の **Level 3B の GCP 移行** は今後の展望としています）。  
-> **最終更新日**: 2026-11-29（基準コミット 9461a23 と未コミットの変更を含む）
+> **最終更新日**: 2026-11-30（Conversation Insights MVP 実装・実測検証を含む）
 
 ---
 
@@ -24,25 +24,15 @@ Google Calendar はローカルの MCP サーバーから予定を読み取れ�
 
 ### Voice Agent Lab の初回モック
 
-`evaluation-web/` に Next.js、TypeScript、Recharts で評価管理画面を追加しました。通常評価の傾向と独立した安全性評価の結果を別々に表示します。ダッシュボードは Langfuse Observations API v2 と Scores API v3 に接続し、選択期間内のセッション数・生成コスト小計・DeepEval 秘書評価スコアと最近のセッションを表示します。安全性評価と多くの一覧・詳細画面は未接続です。起動方法は [evaluation-web の README](../evaluation-web/README.md) に記載しています。
+`evaluation-web/` に Next.js、TypeScript、Recharts で評価管理画面を追加しました。通常評価の傾向と独立した安全性評価の結果を別々に表示します。ダッシュボードは Langfuse Observations API v2 と Scores API v3 に接続し、選択期間内のセッション数・生成コスト小計・DeepEval 秘書評価スコアと最近のセッションを表示します。安全性評価とその他の一部画面は未接続です。起動方法は [evaluation-web の README](../evaluation-web/README.md) に記載しています。
 
-ダッシュボードのサンプルからセッション詳細へ遷移できます。詳細画面は合成の会話、実行時設定の版、評価結果、ツール実行、アノテーションを表示します。録音欠損時の音声指標は N/A として扱います。
-
-セッション詳細からトレース詳細を開き、合成のスパン階層と入出力を確認できます。USD コストは末端スパンの計測値から小計を出し、未計測件数を併記します。
-
-セッション詳細の会話ログに発話ごとの経過時間・トークン・推定コスト・状態を表示し、利用情報カードに表示中の発話の小計を表示します。
+セッション・トレース一覧と詳細は Langfuse Observations API v2 の観測を使用します。接続失敗時はローカル export のスナップショットへ切り替え、取得元を表示します。会話本文や入出力は取得しません。
 
 Agent 設定は OpenRouter モデル、通常セッション用プロンプト、ツールの有効・無効、RAG パラメーター、メモリ・RAG の有効設定、および実行環境（音声 STT/TTS・ハーネス上限）をローカル設定ファイルに保存し、次のセッションで読み込みます。他の管理画面とデザインを統一し、上部の KPI サマリーカード・日本語ラベルと 1 行説明・ツール種別グループ化・各タブの右ペインガイド・Langfuse の会話 LLM 実測比較・PostgreSQL のメモリ件数・操作履歴を表示します。秘書モードの専用プロンプトと外部操作の承認フローは維持します。
 
 モデル比較では Langfuse の応答時間・出力コストと DeepEval スコアを集計します。計測がない指標は N/A とし、異なる条件の結果を同一条件の比較実験とは扱いません。
 
-セッション一覧モックでは、合成データを ID・モデル・評価状態で絞り込み、日時順に閲覧できます。検索条件は URL に保持し、詳細データのあるサンプルは詳細画面に遷移できます。
-
-トレース一覧モックでは、合成トレースをセッション横断で検索し、所要時間や計測コスト小計で並べ替えられます。詳細データがある行は既存のトレース詳細とセッション詳細にリンクします。
-
-評価結果一覧モックでは、合成の通常評価 Run を対象や評価設定、実行状態で検索し、完了したサンプルの評価サマリーへ移動できます。
-
-評価モニタリングでは、評価結果一覧と同じ合成 Run からジョブの状態、実行時間、Judge の利用量、指標欠損を集計します。
+評価結果と評価モニタリングは Langfuse Scores API v3 の DeepEval スコアを使用します。1件は1指標であり、未記録のジョブ成功率・実行時間・費用は N/A です。ダッシュボードで選んだ期間は Cookie に保存し、画面間で維持します。
 
 安全性評価の概要モックでは、専用の合成 Run からフレームワーク別の実行状態と判定済みケースを集計します。実行失敗の Run はケース判定を N/A と表示します。
 
@@ -69,6 +59,20 @@ Agent 設定は OpenRouter モデル、通常セッション用プロンプト�
 実験モックでは、Agent 設定 A/B と固定出力の Judge 比較について、固定条件、ケース単位のスコア差、比較対象から外れた件数を確認できます。
 
 全体の実行履歴モックでは、通常評価と安全性評価の合成 Run を種別や状態で絞り込み、元の結果一覧に移動できます。
+
+### Conversation Insights MVP（`insights-engine/` & `evaluation-web/app/insights/`）
+
+`evaluation-web/INSIGHTS_MVP_SPEC.md` に基づき、Langfuse Cloud Topics を解析基盤とする **Conversation Insights** 機能を追加しました。
+
+- **バックエンド (`insights-engine/`: Python / FastAPI / Polars / PostgreSQL / LangGraph)**:
+  - **Topics アダプター隔離**: Langfuse 公開 Topics REST API（`/api/public/unstable/topic-facets`, `/topics`, `/topic-rules`, `/topic-summaries`, `/topic-assignments`）を専用アダプターで隔離し、ページング・429 リトライ・認証エラー・Insights 自身 Trace 除外を実装。
+  - **散布図座標の実測判断**: 2026-11-30 に `https://jp.cloud.langfuse.com/generated/api/openapi.yml` および実エンドポイントを検証し、公開 API に native 座標が存在しないことを確認。`coordinate_source=auto` で native 優先しつつ、取得不可時のみ匿名化済み facet 要約をローカル Ollama (`embeddinggemma-2:270m`) + `umap-learn` で 2D 投影（Parquet キャッシュ付き）し、UI に独自投影と明示する構成を採用。サンプル不足・Embedding 不可時は `unavailable` として Treemap 表示を維持。
+  - **永続ジョブ管理・集計**: PostgreSQL（`insights_runs`, `insights_results`, `insights_reports`, `insights_config_snapshots`）と単一非同期ワーカーにより重複 Run 防止・ワーカー停止復旧・レポート失敗時の部分成功 (`partial_failed`) とレポートのみ再生成を実現。Polars でユニーク Trace 件数・割合・代表 Trace を集計。
+  - **Insights Agent**: LangGraph + 5 種の読み取り専用 Analytics Tool（Run 境界・呼出上限付き）+ 現行 `Test-LiveKit/` 設定スナップショット（秘匿情報除外）を用い、`system_prompt` / `new_tool` / `harness` の 3 カテゴリで改善案を生成し、根拠 Topic ID・Trace ID・影響件数をプログラム側で照合。
+  - **PII 匿名化**: Microsoft Presidio 連携および日本語向け決定論的認識ルール（電話番号・メール・郵便番号・住所・マイナンバー・介護保険被保険者番号・氏名敬称・API キー）と Prompt Injection 検知を実装。
+- **フロントエンド (`evaluation-web/app/insights/` & `/api/insights/[...path]`)**:
+  - サイドバー「観測・分析」に **Insights** を追加し、4 観点タブ（Intent / Sentiment / Outcome / Issues）、Recharts Treemap / Scatter 切替、トピック詳細・ページング付き関連 Trace・読み取り専用匿名化済み Trace 詳細パネル、AI 要約・改善提案カード、Cloud Topics 未設定時のガイドバナーを実装。
+  - 検証結果: `insights-engine` pytest 8/8 PASS、実 PostgreSQL スキーマ初期化・Langfuse Cloud 認証確認済み（Cloud 側は Topics ルール有効化待ち）、`evaluation-web` `tsc --noEmit` / `next build` / 既存テスト 7/7 PASS。
 
 ### 全体構成図
 
@@ -202,6 +206,12 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 
 ## 4. 開発履歴（Git コミット履歴ベース）
 
+- 2026-11-30（未コミット）: ローカル PostgreSQL をバックアップし、Supabase に Alembic スキーマを作成。10 テーブルを転送し、内容・件数とベクトルの次元・インデックスを照合。アプリの接続先切替は未完了。
+
+- 2026-11-30（未コミット）: 検証用 Supabase PostgreSQL と将来の GCP Cloud SQL を対象に移行設計を記録。DB 接続・データ移行は未実施。
+
+- 2026-11-30（基準 d3f6d13 からの未コミット変更）: 期間をブラウザーに保持し、セッション・トレース・評価の一覧と詳細を Langfuse の観測・スコアに接続。Cloud 接続失敗時はローカル export にフォールバックし、実データ欠損を N/A で表示。
+
 - 2026-11-29（未コミット・本変更）: Agent Memory の Mem0 OSS（`mem0ai==2.2.1` + `psycopg-pool` + `ollama`）対応を実装。`BaseMemoryService` 互換の `Mem0MemoryService`（`MEM0_TELEMETRY=False` 固定・Reranker 非採用・ユーザー分離・期限除外・PostgreSQL 監査履歴互換）、Alembic `0004_mem0_memory_schema`（`mem0_memories` / `mem0_memory_id_map` / `memory_history` 拡張）、冪等データ移行スクリプト（`scripts/migrate_memories_to_mem0.py`）、`factory.py` の `postgres` / `mem0` バックエンド切替、および評価サイト（`/config/agent` → 長期メモリ）の 7 セクション設定 UI・記憶タイプ別件数表示を追加。
 
 - 2026-11-27（基準 795788e からの変更）: メモリの extraction_frequency を追加。既定の終了ボタン時一括抽出と、各回答後の未処理分のバックグラウンド抽出を選択可能にし、重複防止とキュー満杯時の再投入を検証。
@@ -313,5 +323,7 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 ---
 
 ## 6. 今後の展望（次フェーズ）
+
+- PostgreSQL の検証環境を Supabase で共有し、将来は Cloud SQL for PostgreSQL への移行を検討する。[移行設計](../Test-LiveKit/POSTGRES_CLOUD_MIGRATION_DESIGN.md) に当該 PC のデータ転送・照合結果を記録済み。実アプリの接続切替と完全な互換性検証は未実施。
 
 - **Level 3B（残り）**: 将来の GCP 移行設計（Cloud SQL / Memory Bank / Vertex AI RAG 等）。
