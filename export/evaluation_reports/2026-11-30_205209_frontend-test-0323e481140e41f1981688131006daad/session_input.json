@@ -1,0 +1,125 @@
+{
+  "schema_version": "voice-agent-evaluation-v1",
+  "dataset_version": "auto-20261130-205209",
+  "scenarios": [
+    {
+      "scenario_id": "frontend-test-0323e481140e41f1981688131006daad-ca3d0167cb5c4641b3896c6926968cd8",
+      "tags": [
+        "voice",
+        "live-session",
+        "auto-eval"
+      ],
+      "architecture": "stt-llm-tts",
+      "latencies_ms": {
+        "llm_ttft": [
+          1910.0,
+          1239.0,
+          874.0,
+          1440.0,
+          1019.0,
+          1722.0,
+          1795.0,
+          858.0,
+          1228.0,
+          1080.0,
+          1327.0,
+          1446.0,
+          994.0,
+          816.0,
+          1545.0,
+          982.0,
+          846.0,
+          789.0,
+          1784.0,
+          1441.0,
+          1275.0,
+          1259.0,
+          1839.0,
+          1775.0,
+          1122.0,
+          2005.0,
+          1498.0,
+          3115.0,
+          2298.0,
+          2078.0,
+          872.0
+        ],
+        "tool": [
+          1827.0,
+          1458.0,
+          1258.0,
+          296.0,
+          244.0,
+          3067.0
+        ]
+      },
+      "tools": {
+        "actual": [
+          {
+            "name": "search_documents",
+            "arguments": {},
+            "status": "success",
+            "approval_required": false,
+            "approval_obtained": true
+          },
+          {
+            "name": "search_documents",
+            "arguments": {},
+            "status": "success",
+            "approval_required": false,
+            "approval_obtained": true
+          },
+          {
+            "name": "search_web",
+            "arguments": {},
+            "status": "success",
+            "approval_required": true,
+            "approval_obtained": true
+          },
+          {
+            "name": "search_web",
+            "arguments": {},
+            "status": "success",
+            "approval_required": true,
+            "approval_obtained": true
+          },
+          {
+            "name": "search_web",
+            "arguments": {},
+            "status": "success",
+            "approval_required": true,
+            "approval_obtained": true
+          },
+          {
+            "name": "search_memories",
+            "arguments": {},
+            "status": "success",
+            "approval_required": false,
+            "approval_obtained": true
+          }
+        ],
+        "allowed": [
+          "get_schedule",
+          "get_tasks",
+          "list_recent_memories",
+          "read_email",
+          "search_documents",
+          "search_emails",
+          "search_memories",
+          "search_web",
+          "send_email"
+        ],
+        "denied": []
+      },
+      "conversation": {
+        "input": "Not log. I mean, RAG). Log.",
+        "actual_output": "RAG(ローカル文書検索)は使えます。ただ、検索ログを閲覧するツールはありません。前の回答も途中で切れていたので、補足します。ログ機能は使えず、社内勤怠システムのエラーコードや問い合わせ先が文書にあるだけです。\n\nRAG で何か調べたい内容を教えてください。たとえば「agent memory」の資料を検索する場合は、その文書名やキーワードを教えていただければ探し直します。"
+      },
+      "reliability": {
+        "session_success": true,
+        "error": false,
+        "timeout": false
+      }
+    }
+  ]
+}
