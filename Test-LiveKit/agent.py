@@ -31,7 +31,7 @@ from memory.factory import MemoryRuntime, create_memory_runtime
 from memory.models.memory import ConversationMessage
 from memory.observability import MemoryTracer
 from memory_tools import MemoryTools, format_recent_memories_for_prompt
-from observability import _allow_pii, flush_traces, setup_langfuse
+from observability import _allow_pii, flush_traces, setup_langfuse, update_session_user_id
 from prompt_config import load_prompt, Prompt
 from hashlib import sha256
 from agent_runtime_config import load_runtime_config
@@ -44,6 +44,7 @@ from database.connection import DatabaseManager
 from secretary.repository import SecretaryRepository
 from secretary.tools import SecretaryTools
 from transcript_events import TranscriptEventTracker
+from voice_telemetry import VoiceControlConfig, VoiceTurnTelemetryTracker
 from web_search_tools import WebSearchTools
 from uuid import uuid4
 
@@ -250,6 +251,90 @@ def _prompt_recent_memory_limit() -> int:
     return max(1, min(value, 5))
 
 
+def _env_float_opt(name: str, default: float, *, low: float = 0.0, high: float = 120.0) -> float:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return max(low, min(high, float(raw)))
+    except ValueError:
+        return default
+
+
+def _env_int_opt(name: str, default: int, *, low: int = 0, high: int = 20) -> int:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return max(low, min(high, int(raw)))
+    except ValueError:
+        return default
+
+
+def _env_bool_opt(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw in {"1", "true", "yes", "on"}
+
+
+def _build_voice_control_config(harness_config: dict) -> VoiceControlConfig:
+    """Build tuned interruption/endpointing/inactivity defaults to reduce false interruptions."""
+    return VoiceControlConfig(
+        turn_detection_method=str(harness_config.get("turn_detection_method") or "vad_endpointing"),
+        min_endpointing_delay_s=float(
+            harness_config.get("min_endpointing_delay", _env_float_opt("MIN_ENDPOINTING_DELAY", 0.6, low=0.1, high=5.0))
+        ),
+        max_endpointing_delay_s=float(
+            harness_config.get("max_endpointing_delay", _env_float_opt("MAX_ENDPOINTING_DELAY", 3.0, low=0.5, high=10.0))
+        ),
+        min_interruption_duration_s=float(
+            harness_config.get(
+                "min_interruption_duration",
+                _env_float_opt("MIN_INTERRUPTION_DURATION", 0.6, low=0.1, high=5.0),
+            )
+        ),
+        min_interruption_words=int(
+            harness_config.get("min_interruption_words", _env_int_opt("MIN_INTERRUPTION_WORDS", 2, low=0, high=10))
+        ),
+        false_interruption_timeout_s=float(
+            harness_config.get(
+                "false_interruption_timeout",
+                _env_float_opt("FALSE_INTERRUPTION_TIMEOUT", 2.0, low=0.5, high=10.0),
+            )
+        ),
+        resume_false_interruption=bool(
+            harness_config.get("resume_false_interruption", _env_bool_opt("RESUME_FALSE_INTERRUPTION", True))
+        ),
+        user_away_timeout_s=float(
+            harness_config.get("user_away_timeout", _env_float_opt("USER_AWAY_TIMEOUT", 15.0, low=5.0, high=120.0))
+        ),
+        away_check_in_enabled=bool(
+            harness_config.get("away_check_in_enabled", _env_bool_opt("AWAY_CHECK_IN_ENABLED", False))
+        ),
+    )
+
+
+def _extract_participant_user_id(participant: object) -> str | None:
+    identity = getattr(participant, "identity", None)
+    if isinstance(identity, str) and identity.startswith("agent-"):
+        return None
+    raw_meta = getattr(participant, "metadata", None)
+    if isinstance(raw_meta, str) and raw_meta.strip():
+        try:
+            parsed = json.loads(raw_meta)
+            if isinstance(parsed, dict):
+                for key in ("user_id", "employee_id"):
+                    val = parsed.get(key)
+                    if isinstance(val, str) and val.strip():
+                        return val.strip()
+        except ValueError:
+            pass
+    if isinstance(identity, str) and identity.strip():
+        return identity.strip()
+    return None
+
+
 def _resolve_participant_user_id(room: object) -> str | None:
     participants = getattr(room, "remote_participants", None)
     if isinstance(participants, dict):
@@ -259,9 +344,9 @@ def _resolve_participant_user_id(room: object) -> str | None:
     else:
         values = ()
     for participant in values:
-        identity = getattr(participant, "identity", None)
-        if isinstance(identity, str) and identity.strip() and not identity.startswith("agent-"):
-            return identity.strip()
+        resolved = _extract_participant_user_id(participant)
+        if resolved:
+            return resolved
     return None
 
 
@@ -274,7 +359,7 @@ server = AgentServer()
 async def entrypoint(ctx: JobContext) -> None:
     """LiveKit のルームまたはローカル console 用に、1 会話セッションを作る。"""
     settings = Settings.from_env()
-    runtime_config = load_runtime_config()
+    runtime_config = await asyncio.to_thread(load_runtime_config)
     if runtime_config.get("model"):
         if is_dataclass(settings):
             settings = replace(settings, openrouter_model=runtime_config["model"])
@@ -288,7 +373,7 @@ async def entrypoint(ctx: JobContext) -> None:
         else:
             for key, val in speech_updates.items():
                 setattr(settings, key, val)
-    prompt = load_prompt()
+    prompt = await asyncio.to_thread(load_prompt)
     if runtime_config.get("prompt"):
         text = runtime_config["prompt"].strip()
         prompt = Prompt(prompt.version, text, sha256(text.encode()).hexdigest())
@@ -400,14 +485,15 @@ async def entrypoint(ctx: JobContext) -> None:
 
     def get_memory_user_id() -> str:
         resolved = _resolve_participant_user_id(ctx.room)
-        if resolved:
+        if resolved and resolved != user_id_state["user_id"]:
             user_id_state["user_id"] = resolved
+            update_session_user_id(resolved, trace_provider)
         return user_id_state["user_id"]
 
     async def load_initial_instructions() -> str:
         if is_secretary_session:
             sec_prompt_path = Path(__file__).resolve().parent / "prompts" / "secretary_v1.txt"
-            return sec_prompt_path.read_text(encoding="utf-8").strip()
+            return (await asyncio.to_thread(sec_prompt_path.read_text, encoding="utf-8")).strip()
         if memory_runtime is None:
             return prompt.text
         recent_limit = runtime_config.get("harness", {}).get("memory_prompt_recent_limit", _prompt_recent_memory_limit())
@@ -475,22 +561,79 @@ async def entrypoint(ctx: JobContext) -> None:
 
     # OpenRouter の追加パラメータは各セッション開始時の設定から構築する。
     llm_instance = _create_openrouter_llm(settings.openrouter_model, prompt.version, runtime_config.get("llm", {}))
-    session_options = {
+    voice_control_cfg = _build_voice_control_config(harness_config)
+    session_options: dict[str, object] = {
         "llm": llm_instance,
     }
     if use_voice:
         # 音声専用セッションのみ、STT（音声→文字）、TTS（文字→音声）、
-        # VAD（発話の開始・終了を検出）をセッションへ追加する。
+        # VAD（発話の開始・終了を検出）および割り込み・誤割り込み復帰制御をセッションへ追加する。
         # テキスト専用セッションでは音声入出力を一切有効化しない。
         session_options.update(
             stt=inference.STT(settings.stt_model),
             tts=inference.TTS(settings.tts_model, voice=settings.tts_voice),
             vad=inference.VAD(),
+            allow_interruptions=True,
+            min_interruption_duration=voice_control_cfg.min_interruption_duration_s,
+            min_interruption_words=voice_control_cfg.min_interruption_words,
+            false_interruption_timeout=voice_control_cfg.false_interruption_timeout_s,
+            resume_false_interruption=voice_control_cfg.resume_false_interruption,
+            min_endpointing_delay=voice_control_cfg.min_endpointing_delay_s,
+            max_endpointing_delay=voice_control_cfg.max_endpointing_delay_s,
+            user_away_timeout=voice_control_cfg.user_away_timeout_s,
         )
     # AgentSession は、音声入出力・会話履歴・LLM 呼び出し・割り込み処理を統合する。
     session = AgentSession(**session_options)
 
-    monitor = SessionMonitor(trace_provider, session_id, mode=session_mode)
+    def _get_context_stats() -> dict[str, int]:
+        history_items = getattr(getattr(session, "history", None), "items", None) or []
+        total_chars = 0
+        for item in history_items:
+            tc = getattr(item, "text_content", None)
+            total_chars += len(tc() if callable(tc) else str(tc or ""))
+        return {
+            "message_count": len(history_items),
+            "total_chars": total_chars,
+            "estimated_tokens": max(0, total_chars // 2),
+        }
+
+    def _handle_away_check_in() -> None:
+        if finalizing or finished or not use_voice:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        async def _say_check_in() -> None:
+            try:
+                reply = session.generate_reply(
+                    instructions="利用者がしばらく無言です。優しく『もしよろしければ、何かお手伝いできることはありますか？』と1文だけで声かけしてください。"
+                )
+                if asyncio.iscoroutine(reply) or isinstance(reply, asyncio.Future):
+                    await reply
+            except Exception:
+                logger.debug("Away check-in reply skipped", exc_info=True)
+        loop.create_task(_say_check_in())
+
+    voice_telemetry = VoiceTurnTelemetryTracker(
+        trace_provider,
+        session_id,
+        config=voice_control_cfg,
+        get_user_id=get_memory_user_id,
+        get_context_stats=_get_context_stats,
+        on_away_detected=_handle_away_check_in if voice_control_cfg.away_check_in_enabled else None,
+    )
+    voice_telemetry.bind(session)
+
+    monitor = SessionMonitor(
+        trace_provider,
+        session_id,
+        mode=session_mode,
+        allow_pii=allow_pii,
+        get_user_id=get_memory_user_id,
+        get_turn_correlation_id=lambda: voice_telemetry.current_turn_correlation_id,
+        voice_telemetry=voice_telemetry,
+    )
 
     def emit_status(
         kind: str,
@@ -592,6 +735,10 @@ async def entrypoint(ctx: JobContext) -> None:
         async def handle_user_text_turn(user_text: str) -> None:
             if finalizing or finished:
                 return
+            voice_telemetry.on_user_turn_finalized(
+                finalization_reason="manual_commit",
+                method="text_input",
+            )
             try:
                 interrupt_fn = getattr(session, "interrupt", None)
                 if callable(interrupt_fn):
@@ -604,7 +751,8 @@ async def entrypoint(ctx: JobContext) -> None:
                 reply = session.generate_reply(user_input=user_text, input_modality="text")
                 if asyncio.iscoroutine(reply) or isinstance(reply, asyncio.Future):
                     await reply
-            except Exception:
+            except Exception as exc:
+                voice_telemetry.record_llm_termination(error=exc, source="text_reply")
                 logger.warning("Failed to generate reply for text input", exc_info=True)
 
         def handle_data_received(packet: object) -> None:
@@ -678,9 +826,10 @@ async def entrypoint(ctx: JobContext) -> None:
         ctx.room.on("data_received", handle_data_received)
 
         def handle_participant_connected(participant: object) -> None:
-            identity = getattr(participant, "identity", None)
-            if isinstance(identity, str) and identity.strip() and not identity.startswith("agent-"):
-                user_id_state["user_id"] = identity.strip()
+            resolved = _extract_participant_user_id(participant)
+            if resolved:
+                user_id_state["user_id"] = resolved
+                update_session_user_id(resolved, trace_provider)
 
         ctx.room.on("participant_connected", handle_participant_connected)
 
@@ -706,22 +855,37 @@ async def entrypoint(ctx: JobContext) -> None:
             tool_name = str(getattr(call, "name", "") or getattr(out, "name", "") or "")
             raw_args = getattr(call, "arguments", "")
             raw_output = getattr(out, "output", "")
+            is_err = bool(getattr(out, "is_error", False))
+            monitor.record_tool_execution(
+                tool_name=tool_name,
+                arguments=raw_args,
+                output=raw_output,
+                is_error=is_err,
+            )
             recorded_tool_results.append(
                 {
                     "tool_name": tool_name,
                     "arguments": str(raw_args)[:400],
                     "output": str(raw_output)[:1200],
-                    "is_error": bool(getattr(out, "is_error", False)),
+                    "is_error": is_err,
                 }
             )
 
     @session.on("user_input_transcribed")
     def handle_user_transcribed(event: object) -> None:
+        transcript_text = str(getattr(event, "transcript", ""))
+        is_final = bool(getattr(event, "is_final", False))
+        created_at = getattr(event, "created_at", None)
+        voice_telemetry.on_user_transcript(
+            transcript=transcript_text,
+            is_final=is_final,
+            timestamp=float(created_at) if isinstance(created_at, (int, float)) else None,
+        )
         payload = transcript_tracker.on_user_transcribed(
-            transcript=str(getattr(event, "transcript", "")),
-            is_final=bool(getattr(event, "is_final", False)),
+            transcript=transcript_text,
+            is_final=is_final,
             item_id=getattr(event, "item_id", None),
-            timestamp=getattr(event, "created_at", None),
+            timestamp=created_at,
         )
         if payload is not None:
             _record_confirmed_turn(payload)
@@ -776,6 +940,7 @@ async def entrypoint(ctx: JobContext) -> None:
             if finished:
                 return
             finalizing = True
+            voice_telemetry.mark_closing()
             approvals.close()
             try:
                 # The SDK ends its root span AFTER the close event.
@@ -795,7 +960,6 @@ async def entrypoint(ctx: JobContext) -> None:
                             / "export"
                             / folder_name
                         )
-                        transcript_dir.mkdir(parents=True, exist_ok=True)
                         transcript_doc = {
                             "session_id": session_id,
                             "room_name": room_name,
@@ -811,11 +975,16 @@ async def entrypoint(ctx: JobContext) -> None:
                         }
                         encoded_doc = json.dumps(transcript_doc, ensure_ascii=False, indent=2)
                         saved_transcript_path = transcript_dir / f"{session_id}.json"
-                        saved_transcript_path.write_text(encoded_doc, encoding="utf-8")
-                        if room_name != session_id:
-                            (transcript_dir / f"{room_name}.json").write_text(
-                                encoded_doc, encoding="utf-8"
-                            )
+
+                        def _write_transcript_files() -> None:
+                            transcript_dir.mkdir(parents=True, exist_ok=True)
+                            saved_transcript_path.write_text(encoded_doc, encoding="utf-8")
+                            if room_name != session_id:
+                                (transcript_dir / f"{room_name}.json").write_text(
+                                    encoded_doc, encoding="utf-8"
+                                )
+
+                        await asyncio.to_thread(_write_transcript_files)
                     except Exception:
                         logger.warning("Failed to save local session transcript", exc_info=True)
                 if secretary_db is not None:
@@ -855,7 +1024,7 @@ async def entrypoint(ctx: JobContext) -> None:
                     and not os.getenv("PYTEST_CURRENT_TEST")
                 ):
                     try:
-                        spawn_post_session_pipeline(session_id, saved_transcript_path)
+                        await asyncio.to_thread(spawn_post_session_pipeline, session_id, saved_transcript_path)
                         logger.info("Spawned background post-session evaluation pipeline for %s", session_id)
                     except Exception:
                         logger.warning("Failed to spawn post-session evaluation pipeline", exc_info=True)

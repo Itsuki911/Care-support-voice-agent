@@ -332,3 +332,14 @@
 - **一言で**: テキスト中の個人情報（PII）を検出・匿名化するオープンソースライブラリ。
 - **詳しい解説**: 正規表現や NLP モデルを組み合わせて、電話番号・メールアドレス・氏名・識別番号などを外部送信前にマスクできます。
 - **このシステムでの使われ方**: `insights-engine/insights_engine/preprocessing/pii.py` で、日本語向けの決定論的認識ルール（電話番号・郵便番号・住所・マイナンバー・介護保険被保険者番号・氏名敬称・API キー等）と組み合わせて、Embedding や外部 LLM 送信前に必ず匿名化しています。
+
+
+### Endpointing / EOT（発話終了判定）
+- **一言で**: ユーザーが話し終わったタイミングを判定し、AI が応答を開始する仕組み。
+- **詳しい解説**: VAD（無音区間）や文字起こし結果・EOT 予測モデルを組み合わせて判定します。早すぎると話の途中で割り込んでしまい、遅すぎると応答が鈍く感じられます。
+- **このシステムでの使われ方**: `Test-LiveKit/voice_telemetry.py` で判定方式・最終確定理由・EOU 遅延と、後続応答に紐付ける一意の `turn.correlation_id` を `voice.turn_detection` スパンに記録しています。
+
+### Backchannel（相槌） / False Interruption（誤割り込み復帰）
+- **一言で**: 話の途中の「はい・うん」などの相槌と、本当の割り込みを区別し、誤って止まった応答を再開する制御。
+- **詳しい解説**: 音声対話では環境音や短い相槌で AI の発話が止まると体験が悪化します。最小割り込み時間・最小語数や `false_interruption_timeout` による自動再開で中断率を下げます。
+- **このシステムでの使われ方**: `Test-LiveKit/agent.py` で割り込み閾値と自動復帰を設定し、`voice.interruption_control` / `voice.backchannel_detection` / `voice.false_interruption_recovery` として Langfuse に記録・評価サイトの `/traces/[id]` で可視化しています。

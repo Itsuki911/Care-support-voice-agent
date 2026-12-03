@@ -14,10 +14,16 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 logger = logging.getLogger(__name__)
 
 
+_PRICES_CACHE: tuple[str, dict] | None = None
+
+
 def load_prices() -> dict:
+    global _PRICES_CACHE
     name = os.getenv('OBSERVABILITY_PRICES_FILE', '')
     if not name:
         return {}
+    if _PRICES_CACHE is not None and _PRICES_CACHE[0] == name:
+        return _PRICES_CACHE[1]
     path = Path(name)
     if not path.is_absolute():
         path = Path(__file__).parent / path
@@ -28,6 +34,7 @@ def load_prices() -> dict:
         for rates in value.values():
             if not isinstance(rates, dict) or any(type(v) not in (float, int) or not math.isfinite(v) or v < 0 for v in rates.values()):
                 raise ValueError()
+        _PRICES_CACHE = (name, value)
         return value
     except (OSError, ValueError):
         logger.warning('Invalid price configuration; cost estimates are unavailable')
@@ -42,10 +49,15 @@ def enrich(
     orphan_parent_id=None,
     unexported_parent_id=None,
     trace_io=None,
+    override_user_id: str | None = None,
 ):
     attrs = dict(span.attributes or {})
     attrs['langfuse.trace.name'] = 'care-support-conversation'
-    if 'lk.speech_id' in attrs:
+    if override_user_id and attrs.get('langfuse.user.id') in (None, '', 'local-user', 'default-user'):
+        attrs['langfuse.user.id'] = override_user_id
+    if 'turn.correlation_id' in attrs and attrs['turn.correlation_id']:
+        attrs['langfuse.observation.metadata.turn_id'] = attrs['turn.correlation_id']
+    elif 'lk.speech_id' in attrs:
         attrs['langfuse.observation.metadata.turn_id'] = attrs['lk.speech_id']
 
     parent = span.parent
@@ -117,16 +129,25 @@ class ReportingExporter(SpanExporter):
         self.failed = 0
         self._lock = Lock()
         self._trace_roots = {}
+        self._session_roots = {}
         self._orphan_parents = {}
         self._trace_io = {}
+        self._override_user_id: str | None = None
+
+    def set_user_id(self, user_id: str) -> None:
+        with self._lock:
+            self._override_user_id = user_id
 
     def _collect_trace_context(self, spans):
         with self._lock:
             for span in spans:
                 trace_id = span.context.trace_id
                 attrs = span.attributes or {}
+                session_id = attrs.get('langfuse.session.id')
                 if span.name == 'agent_session':
                     self._trace_roots[trace_id] = span.context
+                    if session_id:
+                        self._session_roots[str(session_id)] = span.context
                     if span.parent is not None:
                         self._orphan_parents[trace_id] = span.parent.span_id
                 # Only populate trace-level input/output when unredacted PII attributes exist on spans.
@@ -139,17 +160,33 @@ class ReportingExporter(SpanExporter):
                     if asst_text:
                         io_state['output'] = str(asst_text)
 
+    def _resolve_root(self, span):
+        trace_id = span.context.trace_id
+        root = self._trace_roots.get(trace_id)
+        if root is not None:
+            return root
+        attrs = span.attributes or {}
+        session_id = attrs.get('langfuse.session.id')
+        if session_id:
+            candidate = self._session_roots.get(str(session_id))
+            if candidate is not None and candidate.trace_id == trace_id:
+                return candidate
+        return None
+
     def export(self, spans):
         try:
             self._collect_trace_context(spans)
+            with self._lock:
+                override_uid = self._override_user_id
             enriched = [
                 enrich(
                     span,
                     self.prices,
-                    root_context=self._trace_roots.get(span.context.trace_id),
+                    root_context=self._resolve_root(span),
                     orphan_parent_id=self._orphan_parents.get(span.context.trace_id),
                     unexported_parent_id=self.unexported_parent_id,
                     trace_io=self._trace_io.get(span.context.trace_id),
+                    override_user_id=override_uid,
                 )
                 for span in spans
             ]

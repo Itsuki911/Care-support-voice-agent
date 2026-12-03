@@ -112,6 +112,21 @@ def unbind_session_context(token: contextvars.Token[dict[str, Any] | None]) -> N
     _SESSION_ATTRS.reset(token)
 
 
+def update_session_user_id(user_id: str, provider: TracerProvider | None = None) -> None:
+    """Dynamically update langfuse.user.id in ContextVar and exporter once participant identity is known."""
+    cleaned = user_id.strip()
+    if not cleaned:
+        return
+    current = _SESSION_ATTRS.get()
+    if current is not None:
+        updated = dict(current)
+        updated["langfuse.user.id"] = cleaned
+        _SESSION_ATTRS.set(updated)
+    diag = getattr(provider, "export_diagnostics", None) if provider is not None else None
+    if diag is not None and hasattr(diag, "set_user_id"):
+        diag.set_user_id(cleaned)
+
+
 def _allow_pii() -> bool:
     """Return whether conversational/tool payloads may be exported to Langfuse."""
     return os.getenv("LANGFUSE_ALLOW_PII", "false").strip().lower() in {

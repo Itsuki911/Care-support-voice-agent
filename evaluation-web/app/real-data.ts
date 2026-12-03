@@ -92,7 +92,8 @@ async function localScores(): Promise<Score[]> {
 
 export async function getObservations(range: Range, filter?: { sessionId?: string; traceId?: string }): Promise<Result<Observation>> {
   try {
-    const params: Record<string, string> = { fields: "core,basic,model,usage,metrics", limit: "1000" };
+    const fields = filter?.traceId ? "core,basic,model,usage,metrics,metadata" : "core,basic,model,usage,metrics";
+    const params: Record<string, string> = { fields, limit: "1000" };
     if (filter?.sessionId) params.sessionId = filter.sessionId;
     if (filter?.traceId) params.traceId = filter.traceId;
     if (!filter?.sessionId && !filter?.traceId) { params.fromStartTime = range.start.toISOString(); params.toStartTime = range.end.toISOString(); }

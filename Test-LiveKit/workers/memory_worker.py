@@ -27,8 +27,9 @@ class _ConversationJob:
 class MemoryBackgroundWorker:
     """Bounded async queue processing conversation memory extraction off the voice path."""
 
-    def __init__(self, manager: MemoryManager, *, max_queue_size: int = 100) -> None:
+    def __init__(self, manager: MemoryManager, *, max_queue_size: int = 100, tracer=None) -> None:
         self._manager = manager
+        self._tracer = tracer
         self._queue: asyncio.Queue[_ConversationJob] = asyncio.Queue(maxsize=max_queue_size)
         self._task: asyncio.Task[None] | None = None
         self._completed: list[ProcessConversationResult] = []
@@ -67,10 +68,40 @@ class MemoryBackgroundWorker:
                     job.user_id, job.session_id, job.messages
                 )
                 self._completed.append(res)
-            except Exception:
+                if self._tracer is not None:
+                    added = len(getattr(res, "added_ids", []) or [])
+                    updated = len(getattr(res, "updated_ids", []) or [])
+                    deleted = len(getattr(res, "deleted_ids", []) or [])
+                    errors = list(getattr(res, "errors", []) or [])
+                    extracted = int(getattr(res, "extracted_count", 0) or 0)
+                    skipped = max(0, extracted - (added + updated + deleted))
+                    with self._tracer.span(
+                        "memory.consolidation_result",
+                        user_id=job.user_id,
+                        session_id=job.session_id,
+                        saved_messages=int(getattr(res, "saved_messages", 0) or 0),
+                        extracted_count=extracted,
+                        added_count=added,
+                        updated_count=updated,
+                        deleted_count=deleted,
+                        skipped_count=skipped,
+                        error_count=len(errors),
+                        status="error" if errors else "ok",
+                    ) as span:
+                        if errors:
+                            span.set(error_summary=str(errors[0])[:240])
+            except Exception as exc:
                 logger.exception(
                     "Background memory processing failed for session %s", job.session_id
                 )
+                if self._tracer is not None:
+                    with self._tracer.span(
+                        "memory.consolidation_result",
+                        user_id=job.user_id,
+                        session_id=job.session_id,
+                        status="failed",
+                    ) as span:
+                        span.set_error(exc)
             finally:
                 self._queue.task_done()
 

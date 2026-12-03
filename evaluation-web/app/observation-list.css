@@ -13,3 +13,11 @@
 .observation-list .status[data-evaluation="評価失敗"] { background: #fce8ec; color: #9a1634; }
 .observation-list-pages { justify-content: flex-end; margin-top: 14px; }
 .observation-list-empty { padding: 16px 0; color: #45546a; }
+.span-tree-cell { display: flex; align-items: center; gap: 6px; }
+.span-tree-branch { color: #94a3b8; font-family: ui-monospace, SFMono-Regular, monospace; }
+.span-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #edf1f8; color: #38465b; }
+.span-badge.ok { background: #dff5e9; color: #076745; }
+.span-badge.warn { background: #fef3c7; color: #92400e; }
+.span-badge.err { background: #fce8ec; color: #9a1634; }
+.telemetry-section-grid { display: grid; gap: 14px; }
+.telemetry-subpanel h3 { font-size: 15px; margin: 0 0 8px; color: #1e293b; }

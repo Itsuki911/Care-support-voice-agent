@@ -110,7 +110,7 @@ def create_memory_runtime(
         )
 
     manager = MemoryManager(service)
-    worker = MemoryBackgroundWorker(manager)
+    worker = MemoryBackgroundWorker(manager, tracer=active_tracer)
     return MemoryRuntime(
         settings=cfg,
         db=db,

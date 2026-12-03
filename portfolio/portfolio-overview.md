@@ -76,6 +76,18 @@ Agent 設定は OpenRouter モデル、通常セッション用プロンプト�
   - サイドバー「観測・分析」に **Insights** を追加し、4 観点タブ（Intent / Sentiment / Outcome / Issues）、Recharts Treemap / Scatter 切替、トピック詳細・ページング付き関連 Trace・読み取り専用匿名化済み Trace 詳細パネル、AI 要約・改善提案カード、Cloud Topics 未設定時のガイドバナーを実装。
   - 検証結果: `insights-engine` pytest 8/8 PASS、実 PostgreSQL スキーマ初期化・Langfuse Cloud 認証確認済み（Cloud 側は Topics ルール有効化待ち）、`evaluation-web` `tsc --noEmit` / `next build` / 既存テスト 7/7 PASS。
 
+### 音声制御テレメトリ・Agent 安定化・トレース親子ツリー対応（2026-12-03）
+
+- **音声 Agent 本体修正 (`Test-LiveKit/agent.py`, `observability.py`, `trace_export.py`)**:
+  - **応答中断率の低減**: 音声セッションの `AgentSession` に `min_interruption_duration=0.6s`, `min_interruption_words=2`, `false_interruption_timeout=2.0s`, `resume_false_interruption=True`, `min_endpointing_delay=0.6s`, `max_endpointing_delay=3.0s`, `user_away_timeout=15.0s` を導入（環境変数・`runtime_config` で上書き可能）。
+  - **ユーザー ID の動的解決・伝播**: 参加者 `metadata.user_id` / `employee_id` / `identity` から動的に解決し、`participant_connected` 時に `update_session_user_id()` で Langfuse `ContextVar` および `ReportingExporter` の `langfuse.user.id` を即時同期。
+  - **Event Loop ブロッキング解消**: `load_runtime_config()`, `load_prompt()`, 秘書プロンプト読み込み、セッション終了時の JSON 書き出し・自動評価起動を `asyncio.to_thread()` へオフロードし、`load_prices()` をキャッシュ化。
+- **Langfuse トレース観測強化 (`Test-LiveKit/voice_telemetry.py`, `session_monitor.py`, `workers/memory_worker.py`)**:
+  - 発話交代・終了判定（`voice.turn_detection`: 判定方式・最終確定理由・一意の `turn.correlation_id`）、割り込み制御（`voice.interruption_control`: 検知→判定→停止時刻と経過 ms）、相槌検出（`voice.backchannel_detection`: 相槌/割り込み/保留、重なり開始/終了、`agent_ended`、文字起こし・音声出力の扱い）、誤割り込み復帰（`voice.false_interruption_recovery`: `resumed`、対象 `speech_id`、一時停止/再開時刻、タイムアウト、停止→再開時間）、長時間沈黙検出（`voice.inactivity_detection`: タイマー起点・設定秒数・満了/解除時刻、`away` 遷移、離席確認結果）、E2E レイテンシ・コンテキスト規模（`voice.e2e_latency`）、LLM 異常終了・キャンセル分類（`llm.termination`）、Memory 保存・統合結果（`memory.consolidation_result`）、および PII 方針を遵守したツール入出力メタデータ（`tool_execution_summary`）を実装。
+- **評価サイト対応 (`evaluation-web/app/trace-tree.ts`, `evaluation-web/app/traces/[id]/page.tsx`)**:
+  - `real-data.ts` のトレース詳細取得時のみ `metadata`（会話本文 `io` は含めない）を取得し、`/traces/[id]` に `parentObservationId` ベースの親子ツリー表示（親欠損スパン検出・相関ターン ID 表示）および音声制御・E2E・LLM キャンセル・Memory 統合テレメトリパネルを追加。
+  - 検証結果: `Test-LiveKit` pytest 40/40 PASS、`evaluation-web` `tsc --noEmit` / `node --test tests/*.test.cjs` 17/17 PASS / `next build` 成功。
+
 ### 全体構成図
 
 ```text
