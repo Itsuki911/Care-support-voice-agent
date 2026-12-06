@@ -1,3 +1,13 @@
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Divider } from '@astryxdesign/core/Divider';
+import { Heading } from '@astryxdesign/core/Heading';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { HStack, StackItem, VStack } from '@astryxdesign/core/Stack';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { useChat } from '@ai-sdk/react';
 import {
   AssistantRuntimeProvider,
@@ -79,11 +89,16 @@ function TurnProgressPanel({ events }: { events: AgentStatusEvent[] }) {
     : `処理ステップ（${events.length}件）`;
 
   return (
-    <section className="status-events" aria-label="処理ステータス">
-      <ChainOfThought open={open} onOpenChange={setOpen}>
-        <ChainOfThoughtHeader isActive={activeSteps.length > 0}>
-          {headerLabel}
-        </ChainOfThoughtHeader>
+    <VStack as="section" className="status-events" aria-label="処理ステータス">
+      <ChainOfThought
+        open={open}
+        onOpenChange={setOpen}
+        header={
+          <ChainOfThoughtHeader isActive={activeSteps.length > 0}>
+            {headerLabel}
+          </ChainOfThoughtHeader>
+        }
+      >
         <ChainOfThoughtContent>
           {events.slice(-12).map((ev) => (
             <ChainOfThoughtStep
@@ -97,7 +112,7 @@ function TurnProgressPanel({ events }: { events: AgentStatusEvent[] }) {
           ))}
         </ChainOfThoughtContent>
       </ChainOfThought>
-    </section>
+    </VStack>
   );
 }
 
@@ -108,40 +123,59 @@ function ApprovalPanel({
   approval: ApprovalRequestPayload;
   onDecision: (approved: boolean) => void;
 }) {
+  const warningText = approval.reversible
+    ? '読み取り・検索操作です。'
+    : '送信後は取り消せません。内容をよく確認してください。';
+  const description = [
+    `操作: ${approval.tool_name}`,
+    `対象: ${approval.target}`,
+    approval.summary ? `内容: ${approval.summary}` : '',
+    warningText,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   return (
-    <section id="approval-panel" className="approval-panel" aria-live="polite">
-      <h2>外部操作の許可確認</h2>
-      <p>操作: {approval.tool_name}</p>
-      <p>対象: {approval.target}</p>
-      <pre>{approval.summary}</pre>
-      <p>
-        {approval.reversible
-          ? '読み取り・検索操作です。'
-          : '送信後は取り消せません。内容をよく確認してください。'}
-      </p>
-      <div className="controls">
-        <button type="button" onClick={() => onDecision(true)}>
-          許可する
-        </button>
-        <button type="button" onClick={() => onDecision(false)}>
-          拒否する
-        </button>
-      </div>
-    </section>
+    <AlertDialog
+      isOpen
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onDecision(false);
+      }}
+      title="外部操作の許可確認"
+      description={description}
+      actionLabel="許可する"
+      cancelLabel="拒否する"
+      actionVariant={approval.reversible ? 'primary' : 'destructive'}
+      onAction={() => onDecision(true)}
+    />
   );
 }
 
 function UtteranceBadge() {
   const message = useAuiState((s) => s.message);
   const voiceMeta = getVoiceMeta(message);
-  if (!voiceMeta?.status) return null;
+  if (!voiceMeta?.status || voiceMeta.status === 'final') return null;
   if (voiceMeta.status === 'interim') {
-    return <span className="badge badge-interim">認識中…</span>;
+    return (
+      <HStack gap={1.5} align="center">
+        <StatusDot variant="accent" label="認識中" isPulsing />
+        <Text type="supporting" size="2xs" color="secondary">
+          認識中…
+        </Text>
+      </HStack>
+    );
   }
   if (voiceMeta.status === 'interrupted') {
-    return <span className="badge badge-interrupted">中断（未発話分は除外）</span>;
+    return (
+      <HStack gap={1.5} align="center">
+        <StatusDot variant="warning" label="中断" />
+        <Text type="supporting" size="2xs" color="secondary">
+          中断（未発話分は除外）
+        </Text>
+      </HStack>
+    );
   }
-  return <span className="badge badge-final">確定</span>;
+  return null;
 }
 
 function UserMessage() {
@@ -157,38 +191,42 @@ function UserMessage() {
   const showApproval = Boolean(approval && isLatestUser);
 
   return (
-    <div className="chat-user-group">
+    <VStack gap={2} className="chat-user-group">
       <MessagePrimitive.Root className="chat-message chat-user">
-        <div className="chat-meta">
-          <strong>ユーザー</strong>
+        <HStack gap={2} align="center" className="chat-meta">
+          <Text type="label" weight="semibold">
+            ユーザー
+          </Text>
           <UtteranceBadge />
-        </div>
-        <div className="chat-body">
+        </HStack>
+        <VStack className="chat-body">
           <MessagePrimitive.Content />
-        </div>
+        </VStack>
       </MessagePrimitive.Root>
       {(turnEvents.length > 0 || showApproval) && (
-        <div className="chat-turn-attachments">
+        <VStack gap={2} className="chat-turn-attachments">
           <TurnProgressPanel events={turnEvents} />
           {showApproval && approval && (
             <ApprovalPanel approval={approval} onDecision={onApprovalDecision} />
           )}
-        </div>
+        </VStack>
       )}
-    </div>
+    </VStack>
   );
 }
 
 function AssistantMessage() {
   return (
     <MessagePrimitive.Root className="chat-message chat-assistant">
-      <div className="chat-meta">
-        <strong>AI アシスタント</strong>
+      <HStack gap={2} align="center" className="chat-meta">
+        <Text type="label" weight="semibold">
+          AI アシスタント
+        </Text>
         <UtteranceBadge />
-      </div>
-      <div className="chat-body">
+      </HStack>
+      <VStack className="chat-body">
         <MessagePrimitive.Content />
-      </div>
+      </VStack>
     </MessagePrimitive.Root>
   );
 }
@@ -600,115 +638,122 @@ export function App() {
     };
   }, []);
 
+  const statusDotVariant = connected
+    ? 'success'
+    : connecting || verifying || endingSession
+      ? 'accent'
+      : statusText.includes('失敗') || statusText.includes('エラー')
+        ? 'error'
+        : 'neutral';
+
+  const startLabel =
+    sessionMode === 'secretary'
+      ? verifying
+        ? '社員情報を照合中…'
+        : '社員照合して音声セッションを起動'
+      : sessionMode === 'voice'
+        ? '音声セッションを起動'
+        : 'テキストセッションを起動';
+
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <h1>会話テスト（音声 / テキスト別セッション）</h1>
-        <fieldset className="mode-selector" disabled={connected || connecting || endingSession}>
-          <legend>セッション種別（起動中は変更不可）</legend>
-          <label className={`mode-option ${sessionMode === 'voice' ? 'mode-option-active' : ''}`}>
-            <input
-              type="radio"
-              name="session-mode"
-              value="voice"
-              checked={sessionMode === 'voice'}
-              onChange={() => setSessionMode('voice')}
+    <VStack as="main" gap={4} padding={4} className="app-shell">
+      <VStack as="header" gap={3}>
+        <HStack justify="between" align="center" wrap="wrap" gap={2}>
+          <Heading level={1}>会話テスト（音声 / テキスト別セッション）</Heading>
+          <HStack gap={2} align="center" id="status" role="status" aria-live="polite">
+            <StatusDot
+              variant={statusDotVariant}
+              label={statusText}
+              isPulsing={connecting || verifying || endingSession}
             />
-            音声専用セッション（マイク・スピーカー）
-          </label>
-          <label className={`mode-option ${sessionMode === 'text' ? 'mode-option-active' : ''}`}>
-            <input
-              type="radio"
-              name="session-mode"
-              value="text"
-              checked={sessionMode === 'text'}
-              onChange={() => setSessionMode('text')}
-            />
-            テキスト専用セッション（チャット入力）
-          </label>
-          <label className={`mode-option ${sessionMode === 'secretary' ? 'mode-option-active' : ''}`}>
-            <input
-              type="radio"
-              name="session-mode"
-              value="secretary"
-              checked={sessionMode === 'secretary'}
-              onChange={() => {
-                setSessionMode('secretary');
-                setVerifyError(null);
-              }}
-            />
-            TEST-秘書モード（音声・社員照合）
-          </label>
-        </fieldset>
+            <Text type="supporting" color="secondary">
+              {statusText}
+            </Text>
+          </HStack>
+        </HStack>
+
+        <SegmentedControl
+          label="セッション種別（起動中は変更不可）"
+          value={sessionMode}
+          isDisabled={connected || connecting || endingSession}
+          layout="fill"
+          onChange={(val) => {
+            const next = val as SessionMode;
+            setSessionMode(next);
+            if (next === 'secretary') setVerifyError(null);
+          }}
+        >
+          <SegmentedControlItem value="voice" label="音声専用セッション" />
+          <SegmentedControlItem value="text" label="テキスト専用セッション" />
+          <SegmentedControlItem value="secretary" label="TEST-秘書モード" />
+        </SegmentedControl>
+
         {sessionMode !== 'secretary' ? (
-          <div className="user-id-row">
-            <label htmlFor="user-id-input">ユーザー ID（記憶の紐付け先）:</label>
-            <input
-              id="user-id-input"
-              type="text"
-              className="user-id-input"
-              value={userId}
-              disabled={connected || connecting || endingSession}
-              placeholder={DEFAULT_USER_ID}
-              onChange={(e) => handleUserIdChange(e.target.value)}
-            />
-          </div>
+          <TextInput
+            label="ユーザー ID（記憶の紐付け先）"
+            value={userId}
+            isDisabled={connected || connecting || endingSession}
+            placeholder={DEFAULT_USER_ID}
+            onChange={(val) => handleUserIdChange(val)}
+            width="100%"
+          />
         ) : (
-          <form
+          <VStack
+            as="form"
             id="secretary-verify-form"
-            className="secretary-login-card"
-            onSubmit={(e) => {
+            gap={3}
+            onSubmit={(e: React.FormEvent) => {
               e.preventDefault();
               void handleSecretaryVerifyAndStart();
             }}
           >
-            <div className="secretary-login-fields">
-              <label>
-                氏名:
-                <input
-                  id="secretary-employee-name"
-                  type="text"
-                  className="user-id-input"
+            <HStack gap={3} wrap="wrap">
+              <StackItem size="fill">
+                <TextInput
+                  label="氏名"
                   value={employeeName}
-                  disabled={connected || connecting || verifying || endingSession}
+                  isDisabled={connected || connecting || verifying || endingSession}
                   placeholder="例: 佐藤 花子"
-                  onChange={(e) => setEmployeeName(e.target.value)}
+                  onChange={(val) => setEmployeeName(val)}
+                  width="100%"
                 />
-              </label>
-              <label>
-                社員 ID:
-                <input
-                  id="secretary-employee-id"
-                  type="text"
-                  className="user-id-input"
+              </StackItem>
+              <StackItem size="fill">
+                <TextInput
+                  label="社員 ID"
                   value={employeeId}
-                  disabled={connected || connecting || verifying || endingSession}
+                  isDisabled={connected || connecting || verifying || endingSession}
                   placeholder="例: EMP-1001"
-                  onChange={(e) => setEmployeeId(e.target.value)}
+                  onChange={(val) => setEmployeeId(val)}
+                  width="100%"
                 />
-              </label>
-            </div>
+              </StackItem>
+            </HStack>
             {verifiedEmployee && connected && (
-              <p className="secretary-verified-badge">
-                本人確認済み: {verifiedEmployee.employee_name}（{verifiedEmployee.employee_id} /{' '}
-                {verifiedEmployee.department}）
-              </p>
+              <Banner
+                status="success"
+                container="section"
+                collapsible={false}
+                title={`本人確認済み: ${verifiedEmployee.employee_name}（${verifiedEmployee.employee_id} / ${verifiedEmployee.department}）`}
+              />
             )}
             {verifyError && (
-              <p className="secretary-verify-error" role="alert">
-                {verifyError}
-              </p>
+              <Banner
+                status="error"
+                container="section"
+                collapsible={false}
+                title={verifyError}
+              />
             )}
-          </form>
+          </VStack>
         )}
-        <p id="status" role="status" aria-live="polite">
-          {statusText}
-        </p>
-        <div className="controls">
-          <button
-            id="start"
-            type="button"
-            disabled={connected || connecting || verifying || endingSession}
+
+        <HStack gap={2} wrap="wrap">
+          <Button
+            label={startLabel}
+            variant="primary"
+            isLoading={connecting || verifying}
+            isDisabled={connected || connecting || verifying || endingSession}
             onClick={() => {
               if (sessionMode === 'secretary') {
                 void handleSecretaryVerifyAndStart();
@@ -716,20 +761,18 @@ export function App() {
                 void handleStart();
               }
             }}
-          >
-            {sessionMode === 'secretary'
-              ? verifying
-                ? '社員情報を照合中…'
-                : '社員照合して音声セッションを起動'
-              : sessionMode === 'voice'
-                ? '音声セッションを起動'
-                : 'テキストセッションを起動'}
-          </button>
-          <button id="stop" type="button" disabled={!connected && !connecting} onClick={() => void handleStop()}>
-            会話終了
-          </button>
-        </div>
-      </header>
+          />
+          <Button
+            label="会話終了"
+            variant="secondary"
+            isLoading={endingSession}
+            isDisabled={!connected && !connecting}
+            onClick={() => void handleStop()}
+          />
+        </HStack>
+      </VStack>
+
+      <Divider />
 
       {(() => {
         const latestUser = [...chat.messages].reverse().find((msg) => msg.role === 'user');
@@ -762,11 +805,11 @@ export function App() {
               <ThreadPrimitive.Root className="chat-thread">
                 <ThreadPrimitive.Viewport className="chat-viewport">
                   <ThreadPrimitive.Empty>
-                    <p className="chat-empty">
+                    <Text as="p" color="secondary" className="chat-empty">
                       {sessionMode === 'voice'
                         ? '音声セッションを開始すると、会話の文字起こしがここに表示されます。'
                         : 'テキストセッションを開始すると、ここでテキストによる会話ができます。'}
-                    </p>
+                    </Text>
                   </ThreadPrimitive.Empty>
                   <ThreadPrimitive.Messages
                     components={{
@@ -782,33 +825,43 @@ export function App() {
       })()}
 
       {sessionMode === 'text' && (
-        <form
-          className="text-composer"
-          onSubmit={(e) => {
+        <HStack
+          as="form"
+          gap={2}
+          align="end"
+          onSubmit={(e: React.FormEvent) => {
             e.preventDefault();
             void handleSendText();
           }}
         >
-          <input
-            id="text-input"
-            type="text"
-            className="text-composer-input"
-            placeholder={
-              connected
-                ? 'メッセージを入力してEnterまたは送信…'
-                : '「テキストセッションを起動」を押すと入力できます'
-            }
-            value={textDraft}
-            disabled={!connected}
-            onChange={(e) => setTextDraft(e.target.value)}
+          <StackItem size="fill">
+            <TextInput
+              label="メッセージ入力"
+              isLabelHidden
+              placeholder={
+                connected
+                  ? 'メッセージを入力してEnterまたは送信…'
+                  : '「テキストセッションを起動」を押すと入力できます'
+              }
+              value={textDraft}
+              isDisabled={!connected}
+              onChange={(val) => setTextDraft(val)}
+              onEnter={() => {
+                if (connected && textDraft.trim()) void handleSendText();
+              }}
+              width="100%"
+            />
+          </StackItem>
+          <Button
+            type="submit"
+            label="送信"
+            variant="primary"
+            isDisabled={!connected || !textDraft.trim()}
           />
-          <button type="submit" disabled={!connected || !textDraft.trim()}>
-            送信
-          </button>
-        </form>
+        </HStack>
       )}
 
-      <div ref={audioContainerRef} id="audio" />
-    </main>
+      <VStack ref={audioContainerRef as React.Ref<HTMLDivElement>} id="audio" />
+    </VStack>
   );
 }

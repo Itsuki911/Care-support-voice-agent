@@ -1,5 +1,11 @@
+"use client";
+
 import Link from "next/link";
-import { Activity, AudioLines, BarChart3, Clock3, Database, FileText, GitCompareArrows, House, MessageCircle, Settings, Shield, SlidersHorizontal, Sparkles, Tag, TrendingUp } from "lucide-react";
+import { useState } from "react";
+import {
+  Activity, AudioLines, BarChart3, Clock3, Database, FileText, GitCompareArrows,
+  House, Menu, MessageCircle, Settings, Shield, SlidersHorizontal, Sparkles, Tag, TrendingUp, X,
+} from "lucide-react";
 
 const groups = [
   { label: "観測・分析", items: [[MessageCircle, "セッション"], [TrendingUp, "トレース"], [Sparkles, "Insights"], [BarChart3, "評価結果"], [BarChart3, "評価モニタリング"]] },
@@ -28,24 +34,58 @@ const destinations: Record<string, { section: string; href: string } | undefined
 };
 
 export default function Sidebar({ section }: { section: "dashboard" | "sessions" | "traces" | "insights" | "evaluations" | "evaluator-monitoring" | "safety" | "agent-config" | "evaluator-config" | "safety-config" | "observability-config" | "config-history" | "datasets" | "annotations" | "experiments" | "runs" }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   return (
-      <aside>
-        <div className="brand"><AudioLines size={42} /> <span>{section !== "dashboard" ? "Voice Agent Lab" : <>Voice Agent<br />Evaluation Platform</>}</span></div>
-        <nav aria-label="管理画面">
-          <Link className={section === "dashboard" ? "current" : "nav-item"} href="/" aria-current={section === "dashboard" ? "page" : undefined}><House /> ダッシュボード</Link>
-          {groups.map(({ label, items }) => (
-            <div className="nav-group" key={label}>
-              <div className="nav-label">{label}</div>
-              {items.map(([Icon, name]) => {
-                const destination = destinations[name];
-                if (!destination) return <div className="nav-item" key={name}><Icon />{name}</div>;
-                const active = section === destination.section;
-                return <Link key={name} className={active ? "current" : "nav-item"} href={destination.href} aria-current={active ? "page" : undefined}><Icon />{name}</Link>;
-              })}
-            </div>
-          ))}
-        </nav>
-        <div className="nav-footer"><Settings size={20} /> 設定</div>
-      </aside>
+    <aside className={mobileOpen ? "nav-open" : undefined}>
+      <div className="brand-row">
+        <div className="brand">
+          <AudioLines size={36} />
+          <span>{section !== "dashboard" ? "Voice Agent Lab" : <>Voice Agent<br />Evaluation Platform</>}</span>
+        </div>
+        <button
+          type="button"
+          className="mobile-nav-toggle"
+          aria-expanded={mobileOpen}
+          aria-label="メニューを開閉"
+          onClick={() => setMobileOpen((prev) => !prev)}
+        >
+          {mobileOpen ? <X size={16} /> : <Menu size={16} />}
+          <span>メニュー</span>
+        </button>
+      </div>
+      <nav aria-label="管理画面">
+        <Link
+          className={section === "dashboard" ? "current" : "nav-item"}
+          href="/"
+          aria-current={section === "dashboard" ? "page" : undefined}
+          onClick={() => setMobileOpen(false)}
+        >
+          <House /> ダッシュボード
+        </Link>
+        {groups.map(({ label, items }) => (
+          <div className="nav-group" key={label}>
+            <div className="nav-label">{label}</div>
+            {items.map(([Icon, name]) => {
+              const destination = destinations[name];
+              if (!destination) return <div className="nav-item" key={name}><Icon />{name}</div>;
+              const active = section === destination.section;
+              return (
+                <Link
+                  key={name}
+                  className={active ? "current" : "nav-item"}
+                  href={destination.href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <Icon />{name}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+      <div className="nav-footer"><Settings size={18} /> 設定</div>
+    </aside>
   );
 }

@@ -53,27 +53,22 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               <span>ユーザー {conversation.messages.filter(m => m.role === "user").length} · アシスタント {conversation.messages.filter(m => m.role === "assistant").length}</span>
             </summary>
             {conversation.messages.length > 0 ? (
-              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "10px" }}>
+              <ul className="conv-list">
                 {conversation.messages.map((m) => {
                   const isUser = m.role === "user";
                   return (
                     <li
                       key={m.id}
-                      style={{
-                        padding: "10px 12px",
-                        borderRadius: "10px",
-                        background: isUser ? "#f0f6ff" : "#f8fafc",
-                        border: "1px solid #e2eaf4",
-                      }}
+                      className={`conv-row ${isUser ? "conv-row-user" : ""}`}
                     >
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", color: "#4d6078", marginBottom: "4px" }}>
-                        <strong style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                      <div className="conv-row-meta">
+                        <strong className="conv-row-role">
                           {isUser ? <UserRound size={14} /> : <Bot size={14} />}
                           {isUser ? "ユーザー" : m.role === "assistant" ? "アシスタント" : m.role}
                         </strong>
                         <span>{jst(m.created_at)}</span>
                       </div>
-                      <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "0.92rem", lineHeight: 1.5 }}>{m.content}</p>
+                      <p className="conv-row-body">{m.content}</p>
                     </li>
                   );
                 })}

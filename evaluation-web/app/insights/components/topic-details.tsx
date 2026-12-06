@@ -98,7 +98,7 @@ export default function TopicDetails({
                       </button>
                       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         {item.pii_redacted && <span className="badge ok">PII匿名化済</span>}
-                        <Link href={`/traces/${encodeURIComponent(item.trace_id)}`} style={{ fontSize: 12, color: "#075ac9" }}>
+                        <Link href={`/traces/${encodeURIComponent(item.trace_id)}`} style={{ fontSize: 12 }}>
                           観測スパン →
                         </Link>
                       </div>
@@ -153,7 +153,7 @@ export default function TopicDetails({
           </div>
           <div style={{ display: "grid", gap: 6 }}>
             {selectedTrace.facets.map((f) => (
-              <div key={f.facet} style={{ background: "#fff", padding: 8, borderRadius: 6, border: "1px solid #e2e8f0" }}>
+              <div key={f.facet} style={{ background: "#fff", padding: 8, border: "1px solid #e4e4e7" }}>
                 <div style={{ fontSize: 12, color: "#465670" }}>
                   <strong>{f.facet.toUpperCase()}</strong> · {f.topic_label || "未割当"} ({f.status})
                 </div>

@@ -55,9 +55,8 @@ export default function Recommendations({
               <div className="rec-head">
                 <strong>{rec.title}</strong>
                 <div className="rec-meta">
-                  <span className="badge neutral">{rec.category}</span>
+                  <span className="rec-meta-text">{rec.category} · 信頼度: {rec.confidence}</span>
                   <span className={`badge ${PRIORITY_BADGE[rec.priority]}`}>優先度: {rec.priority}</span>
-                  <span className="badge neutral">信頼度: {rec.confidence}</span>
                   <span className={`badge ${rec.evidence_verified ? "ok" : "warn"}`}>
                     {rec.evidence_verified ? "根拠ID照合済" : "根拠要確認"}
                   </span>

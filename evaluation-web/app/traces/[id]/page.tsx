@@ -36,7 +36,8 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
             {tree && (
               <p>
                 親子構造: ルート {tree.rootCount} 件 · 最大階層 {tree.maxDepth} ·{" "}
-                <span className={`span-badge ${tree.orphanCount > 0 ? "warn" : "ok"}`}>
+                <span className="status-dot-label">
+                  <span className={`status-dot ${tree.orphanCount > 0 ? "warn" : "ok"}`} aria-hidden="true" />
                   {tree.orphanCount > 0 ? `親欠損スパン ${tree.orphanCount} 件` : "親子リンク正常"}
                 </span>
               </p>
@@ -65,10 +66,15 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
                     {tree.nodes.map(({ obs: o, depth, orphan }) => (
                       <tr key={o.id}>
                         <td>
-                          <div className="span-tree-cell" style={{ paddingLeft: `${Math.min(depth, 8) * 18}px` }}>
+                          <div className="span-tree-cell" style={{ paddingLeft: `calc(${Math.min(depth, 8)} * var(--spacing-4, 16px))` }}>
                             {depth > 0 && <span className="span-tree-branch" aria-hidden="true">└─</span>}
                             <span>{o.name || "N/A"}</span>
-                            {orphan && <span className="span-badge warn">親欠損</span>}
+                            {orphan && (
+                              <span className="status-dot-label">
+                                <span className="status-dot warn" aria-hidden="true" />
+                                親欠損
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td>{jst(o.startTime)}</td>
@@ -77,7 +83,11 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
                         <td>{o.model || "N/A"}</td>
                         <td>{typeof o.latency === "number" ? `${o.latency.toFixed(2)} s` : "N/A"}</td>
                         <td>
-                          <span className={`span-badge ${o.level === "ERROR" ? "err" : o.level === "WARNING" ? "warn" : ""}`}>
+                          <span className="status-dot-label">
+                            <span
+                              className={`status-dot ${o.level === "ERROR" ? "err" : o.level === "WARNING" ? "warn" : "ok"}`}
+                              aria-hidden="true"
+                            />
                             {o.level || "DEFAULT"}
                           </span>
                         </td>

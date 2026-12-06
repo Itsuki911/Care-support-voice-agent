@@ -23,6 +23,7 @@ type Props = {
   targetId: string;
   initialItems: AnnotationRecord[];
   title?: string;
+  hideTargetMeta?: boolean;
 };
 
 export default function InlineAnnotationBox({
@@ -30,6 +31,7 @@ export default function InlineAnnotationBox({
   targetId,
   initialItems,
   title = "アノテーションを追加",
+  hideTargetMeta = false,
 }: Props) {
   const [items, setItems] = useState<AnnotationRecord[]>(initialItems);
   const [label, setLabel] = useState("回答品質");
@@ -69,29 +71,21 @@ export default function InlineAnnotationBox({
   }
 
   return (
-    <div style={{ display: "grid", gap: "12px" }}>
-      <form
-        onSubmit={onSubmit}
-        style={{
-          display: "grid",
-          gap: "10px",
-          padding: "12px",
-          background: "#f7f9fc",
-          borderRadius: "10px",
-          border: "1px solid #e2eaf4",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-          <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.92rem" }}>
+    <div className="annotation-box">
+      <form onSubmit={onSubmit} className="annotation-form">
+        <div className="annotation-form-head">
+          <strong className="annotation-form-title">
             <MessageSquarePlus size={16} /> {title}
           </strong>
-          <small style={{ color: "#5f7088" }}>
-            対象: <code>{targetType}</code> / <code>{targetId}</code>
-          </small>
+          {!hideTargetMeta && (
+            <small className="annotation-target-meta">
+              対象: <code>{targetType}</code> / <code>{targetId}</code>
+            </small>
+          )}
         </div>
 
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-          <label style={{ display: "grid", gap: "4px", fontSize: "0.84rem" }}>
+        <div className="annotation-fields">
+          <label className="annotation-field">
             ラベル
             <select value={label} onChange={(e) => setLabel(e.target.value)}>
               {PRESET_LABELS.map((opt) => (
@@ -99,7 +93,7 @@ export default function InlineAnnotationBox({
               ))}
             </select>
           </label>
-          <label style={{ display: "grid", gap: "4px", fontSize: "0.84rem" }}>
+          <label className="annotation-field">
             レビュー状態
             <select value={state} onChange={(e) => setState(e.target.value)}>
               <option value="未確認">未確認</option>
@@ -108,7 +102,7 @@ export default function InlineAnnotationBox({
               <option value="再検証">再検証</option>
             </select>
           </label>
-          <label style={{ display: "grid", gap: "4px", fontSize: "0.84rem" }}>
+          <label className="annotation-field">
             手動スコア（任意 0〜1）
             <input
               type="number"
@@ -118,62 +112,42 @@ export default function InlineAnnotationBox({
               placeholder="例: 0.85"
               value={manualScore}
               onChange={(e) => setManualScore(e.target.value)}
-              style={{ width: "110px" }}
+              className="annotation-score-input"
             />
           </label>
         </div>
 
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+        <div className="annotation-comment-row">
           <input
             type="text"
             placeholder="気付き・改善メモ・レビューコメントを入力..."
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            style={{ flex: "1 1 280px", padding: "8px 10px", borderRadius: "8px", border: "1px solid #cbd7e6" }}
+            className="annotation-comment-input"
           />
-          <button
-            type="submit"
-            disabled={saving}
-            style={{
-              padding: "8px 14px",
-              borderRadius: "8px",
-              border: "none",
-              background: "#1c6ef2",
-              color: "#fff",
-              fontWeight: 600,
-              cursor: saving ? "wait" : "pointer",
-            }}
-          >
+          <button type="submit" disabled={saving} className="annotation-submit">
             {saving ? "保存中..." : "この場で保存"}
           </button>
         </div>
-        {msg && <span style={{ fontSize: "0.84rem", color: "#205081" }}>{msg}</span>}
+        {msg && <span className="annotation-msg">{msg}</span>}
       </form>
 
       {items.length > 0 ? (
-        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "8px" }}>
+        <ul className="annotation-list">
           {items.map((a) => (
-            <li
-              key={a.id}
-              style={{
-                padding: "10px 12px",
-                borderRadius: "8px",
-                border: "1px solid #e6ecf5",
-                background: "#fff",
-              }}
-            >
-              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", fontSize: "0.84rem" }}>
+            <li key={a.id} className="annotation-item">
+              <div className="annotation-item-meta">
                 <span className="status" data-review={a.state}>{a.state}</span>
                 {a.label && <strong>{a.label}</strong>}
                 {a.manual_score !== null && <span>手動スコア: {a.manual_score.toFixed(2)}</span>}
-                <span style={{ color: "#5f7088" }}>{a.actor} · {formatJst(a.created_at)} JST</span>
+                <span className="annotation-item-actor">{a.actor} · {formatJst(a.created_at)} JST</span>
               </div>
-              <p style={{ margin: "6px 0 0", fontSize: "0.9rem" }}>{a.comment}</p>
+              <p className="annotation-item-comment">{a.comment}</p>
             </li>
           ))}
         </ul>
       ) : (
-        <p style={{ margin: 0, fontSize: "0.86rem", color: "#5f7088" }}>まだアノテーションは登録されていません。</p>
+        <p className="annotation-empty">まだアノテーションは登録されていません。</p>
       )}
     </div>
   );

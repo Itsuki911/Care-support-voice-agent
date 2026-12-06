@@ -1,11 +1,11 @@
 .safety-page .metrics { margin-bottom: 0; }
 .safety-page .metric { min-height: 104px; }
 .safety-page .metric-value { font-size: 24px; }
-.safety-caption { margin-top: 9px; color: #45546a; font-size: 12px; }
+.safety-caption { margin-top: 9px; color: var(--text-secondary, #52525b); font-size: 12px; }
 .safety-severity { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
-.safety-severity > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px; border: 1px solid #e3eaf5; border-radius: 7px; font-size: 13px; }
+.safety-severity > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px; border: 1px solid var(--border, #e4e4e7); border-radius: 0; font-size: 13px; }
 .safety-severity dt { display: flex; gap: 6px; align-items: center; }
-.safety-severity dt span { display: inline-block; width: 9px; height: 9px; border-radius: 3px; }
+.safety-severity dt span { display: inline-block; width: 9px; height: 9px; border-radius: 0; }
 .safety-severity dd { margin: 0; font-weight: 700; }
 .safety-done { color: #076745; background: #dff5e9; }
 .safety-failed { color: #9a1634; background: #fce8ec; }
@@ -13,9 +13,9 @@
 
 .safety-new-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .safety-new-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.safety-new-form fieldset { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; margin: 0; border: 1px solid #d7deea; border-radius: 7px; padding: 10px; font-size: 13px; }
+.safety-new-form fieldset { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; margin: 0; border: 1px solid var(--border-strong, #d4d4d8); border-radius: 0; padding: 10px; font-size: 13px; }
 .safety-new-form fieldset label { display: flex; flex: 0 0 auto; align-items: center; }
-.safety-new-form input[type="checkbox"] { width: auto; accent-color: #075ac9; }
+.safety-new-form input[type="checkbox"] { width: auto; accent-color: var(--accent, #ea580c); }
 .safety-new-form [role="alert"] { width: 100%; color: #9a1634; }
 .safety-new-form .observation-filter-actions { grid-column: 1 / -1; }
 .safety-review { margin: 10px 0 0; font-size: 13px; }
@@ -26,7 +26,7 @@
 @media (max-width: 450px) { .safety-new-form { grid-template-columns: minmax(0, 1fr); } }
 
 .safety-history-subtitle { display: block; margin-top: 3px; color: #45546a; }
-.safety-history-breakdown summary { cursor: pointer; color: #075ac9; }
+.safety-history-breakdown summary { cursor: pointer; color: var(--accent-hover, #c2410c); }
 .safety-history-breakdown dl { margin: 4px 0 0; font-size: 12px; }
 .safety-history-breakdown dl div { display: flex; justify-content: space-between; gap: 6px; }
 .safety-history-breakdown dd { margin: 0; }
