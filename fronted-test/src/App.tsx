@@ -19,20 +19,12 @@ import { useAISDKRuntime } from '@assistant-ui/react-ai-sdk';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import {
-  ChainOfThought,
-  ChainOfThoughtContent,
-  ChainOfThoughtHeader,
-  ChainOfThoughtStep,
-  type StepStatus,
-} from './components/ai-elements/chain-of-thought';
+import { StreamingStatusPanel } from './components/ai-elements/chain-of-thought';
 import { LiveKitChatTransport } from './livekit/chatTransport';
 import {
   applyStatusEvent,
   applyTranscriptEvent,
   finalizeActiveStatusEvents,
-  formatStatusLabel,
-  getStatusBadgeText,
   isActiveStatus,
   type AgentStatusEvent,
   type ApprovalRequestPayload,
@@ -51,70 +43,13 @@ function getVoiceMeta(message: unknown): VoiceMessageMetadata | undefined {
   return 'custom' in meta && meta.custom ? meta.custom : (meta as VoiceMessageMetadata);
 }
 
-function toStepStatus(status: string): StepStatus {
-  if (status === 'running' || status === 'approved') return 'active';
-  if (status === 'pending' || status === 'selected') return 'pending';
-  if (
-    status === 'failed' ||
-    status === 'denied' ||
-    status === 'expired' ||
-    status === 'cancelled' ||
-    status === 'result_unknown'
-  ) {
-    return 'error';
-  }
-  return 'complete';
-}
-
 interface TurnUIContextValue {
-  statusEvents: AgentStatusEvent[];
-  approval: ApprovalRequestPayload | null;
-  onApprovalDecision: (approved: boolean) => void;
-  latestUserMessageId?: string;
+  eventsByAssistantId: Map<string, AgentStatusEvent[]>;
 }
 
 const TurnUIContext = createContext<TurnUIContextValue>({
-  statusEvents: [],
-  approval: null,
-  onApprovalDecision: () => {},
+  eventsByAssistantId: new Map(),
 });
-
-function TurnProgressPanel({ events }: { events: AgentStatusEvent[] }) {
-  const [open, setOpen] = useState(true);
-  if (events.length === 0) return null;
-  const activeSteps = events.filter((ev) => isActiveStatus(ev.status));
-  const latestActive = activeSteps[activeSteps.length - 1];
-  const headerLabel = latestActive
-    ? formatStatusLabel(latestActive)
-    : `処理ステップ（${events.length}件）`;
-
-  return (
-    <VStack as="section" className="status-events" aria-label="処理ステータス">
-      <ChainOfThought
-        open={open}
-        onOpenChange={setOpen}
-        header={
-          <ChainOfThoughtHeader isActive={activeSteps.length > 0}>
-            {headerLabel}
-          </ChainOfThoughtHeader>
-        }
-      >
-        <ChainOfThoughtContent>
-          {events.slice(-12).map((ev) => (
-            <ChainOfThoughtStep
-              key={ev.execution_id}
-              kind={ev.kind}
-              status={toStepStatus(ev.status)}
-              label={formatStatusLabel(ev)}
-              badgeText={getStatusBadgeText(ev.status)}
-              detail={ev.detail}
-            />
-          ))}
-        </ChainOfThoughtContent>
-      </ChainOfThought>
-    </VStack>
-  );
-}
 
 function ApprovalPanel({
   approval,
@@ -179,55 +114,47 @@ function UtteranceBadge() {
 }
 
 function UserMessage() {
-  const message = useAuiState((s) => s.message);
-  const voiceMeta = getVoiceMeta(message);
-  const { statusEvents, approval, onApprovalDecision, latestUserMessageId } =
-    useContext(TurnUIContext);
-
-  const isLatestUser = Boolean(latestUserMessageId && message?.id === latestUserMessageId);
-  const turnEvents = statusEvents.filter((ev) =>
-    voiceMeta?.turnId ? ev.turn_id === voiceMeta.turnId : isLatestUser && ev.turn_id !== 'turn-0',
-  );
-  const showApproval = Boolean(approval && isLatestUser);
-
   return (
-    <VStack gap={2} className="chat-user-group">
-      <MessagePrimitive.Root className="chat-message chat-user">
-        <HStack gap={2} align="center" className="chat-meta">
-          <Text type="label" weight="semibold">
-            ユーザー
-          </Text>
-          <UtteranceBadge />
-        </HStack>
+    <VStack gap={1} align="end" className="chat-row chat-row-user">
+      <HStack gap={2} align="center" className="chat-meta">
+        <UtteranceBadge />
+        <Text type="supporting" size="sm" weight="semibold" color="secondary">
+          User
+        </Text>
+      </HStack>
+      <MessagePrimitive.Root className="chat-bubble chat-bubble-user">
         <VStack className="chat-body">
           <MessagePrimitive.Content />
         </VStack>
       </MessagePrimitive.Root>
-      {(turnEvents.length > 0 || showApproval) && (
-        <VStack gap={2} className="chat-turn-attachments">
-          <TurnProgressPanel events={turnEvents} />
-          {showApproval && approval && (
-            <ApprovalPanel approval={approval} onDecision={onApprovalDecision} />
-          )}
-        </VStack>
-      )}
     </VStack>
   );
 }
 
 function AssistantMessage() {
+  const message = useAuiState((s) => s.message);
+  const { eventsByAssistantId } = useContext(TurnUIContext);
+  const turnEvents = message?.id ? eventsByAssistantId.get(message.id) ?? [] : [];
+
   return (
-    <MessagePrimitive.Root className="chat-message chat-assistant">
+    <VStack gap={1.5} align="start" className="chat-row chat-row-agent">
       <HStack gap={2} align="center" className="chat-meta">
-        <Text type="label" weight="semibold">
-          AI アシスタント
+        <Text type="supporting" size="sm" weight="semibold" color="secondary">
+          Agent
         </Text>
         <UtteranceBadge />
       </HStack>
-      <VStack className="chat-body">
-        <MessagePrimitive.Content />
-      </VStack>
-    </MessagePrimitive.Root>
+      <MessagePrimitive.Root className="chat-bubble chat-bubble-agent">
+        <VStack className="chat-body">
+          <MessagePrimitive.Content />
+        </VStack>
+      </MessagePrimitive.Root>
+      {turnEvents.length > 0 && (
+        <VStack className="chat-streaming-slot">
+          <StreamingStatusPanel events={turnEvents} />
+        </VStack>
+      )}
+    </VStack>
   );
 }
 
@@ -278,6 +205,7 @@ export function App() {
   const [statusEvents, setStatusEvents] = useState<AgentStatusEvent[]>([]);
 
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const activeRoomRef = useRef<Room | undefined>(undefined);
   const activeSessionIdRef = useRef<string | undefined>(undefined);
   const activeModeRef = useRef<SessionMode>('voice');
@@ -655,9 +583,59 @@ export function App() {
         ? '音声セッションを起動'
         : 'テキストセッションを起動';
 
+  const { eventsByAssistantId, pendingLiveEvents } = useMemo(() => {
+    const byTurn = new Map<string, AgentStatusEvent[]>();
+    const turnOrder: string[] = [];
+    for (const ev of statusEvents) {
+      if (!byTurn.has(ev.turn_id)) {
+        byTurn.set(ev.turn_id, []);
+        turnOrder.push(ev.turn_id);
+      }
+      byTurn.get(ev.turn_id)!.push(ev);
+    }
+
+    const mapped = new Map<string, AgentStatusEvent[]>();
+    const claimedTurns = new Set<string>();
+    const assistantMessages = chat.messages.filter((msg) => msg.role === 'assistant');
+
+    for (const msg of assistantMessages) {
+      const turnId = getVoiceMeta(msg)?.turnId;
+      if (turnId && turnId !== 'stream' && byTurn.has(turnId)) {
+        mapped.set(msg.id, byTurn.get(turnId)!);
+        claimedTurns.add(turnId);
+      }
+    }
+
+    // Attach unclaimed turns sequentially to streaming assistant messages (e.g. turn_id === 'stream')
+    for (const msg of assistantMessages) {
+      if (mapped.has(msg.id)) continue;
+      const unclaimed = [...turnOrder].reverse().find((tid) => !claimedTurns.has(tid));
+      if (unclaimed) {
+        mapped.set(msg.id, byTurn.get(unclaimed)!);
+        claimedTurns.add(unclaimed);
+      }
+    }
+
+    // Any unclaimed turn that still has active events is shown as the live left-aligned indicator
+    const pending: AgentStatusEvent[] = [];
+    for (const tid of turnOrder) {
+      if (claimedTurns.has(tid)) continue;
+      const evs = byTurn.get(tid) ?? [];
+      if (evs.some((ev) => isActiveStatus(ev.status))) {
+        pending.push(...evs);
+      }
+    }
+
+    return { eventsByAssistantId: mapped, pendingLiveEvents: pending };
+  }, [chat.messages, statusEvents]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [chat.messages, statusEvents]);
+
   return (
-    <VStack as="main" gap={4} padding={4} className="app-shell">
-      <VStack as="header" gap={3}>
+    <VStack as="main" gap={3} padding={4} className="app-shell">
+      <VStack as="header" gap={3} className="app-header-bar">
         <HStack justify="between" align="center" wrap="wrap" gap={2}>
           <Heading level={1}>会話テスト（音声 / テキスト別セッション）</Heading>
           <HStack gap={2} align="center" id="status" role="status" aria-live="polite">
@@ -774,61 +752,52 @@ export function App() {
 
       <Divider />
 
-      {(() => {
-        const latestUser = [...chat.messages].reverse().find((msg) => msg.role === 'user');
-        const hasUserMessage = Boolean(latestUser);
-        const preUserEvents = hasUserMessage
-          ? statusEvents.filter((ev) => ev.turn_id === 'turn-0')
-          : statusEvents;
-
-        return (
-          <TurnUIContext.Provider
-            value={{
-              statusEvents,
-              approval,
-              onApprovalDecision: (approved) => {
-                void sendApprovalDecision(approved);
-              },
-              latestUserMessageId: latestUser?.id,
+      <TurnUIContext.Provider value={{ eventsByAssistantId }}>
+        {approval && (
+          <ApprovalPanel
+            approval={approval}
+            onDecision={(approved) => {
+              void sendApprovalDecision(approved);
             }}
-          >
-            {preUserEvents.length > 0 && <TurnProgressPanel events={preUserEvents} />}
-            {!hasUserMessage && approval && (
-              <ApprovalPanel
-                approval={approval}
-                onDecision={(approved) => {
-                  void sendApprovalDecision(approved);
+          />
+        )}
+        <AssistantRuntimeProvider runtime={runtime}>
+          <ThreadPrimitive.Root className="chat-thread">
+            <ThreadPrimitive.Viewport className="chat-viewport">
+              <ThreadPrimitive.Empty>
+                {pendingLiveEvents.length === 0 && (
+                  <Text as="p" color="secondary" className="chat-empty">
+                    {sessionMode === 'voice'
+                      ? '音声セッションを開始すると、会話の文字起こしがここに表示されます。'
+                      : 'テキストセッションを開始すると、ここでテキストによる会話ができます。'}
+                  </Text>
+                )}
+              </ThreadPrimitive.Empty>
+              <ThreadPrimitive.Messages
+                components={{
+                  UserMessage,
+                  AssistantMessage,
                 }}
               />
-            )}
-            <AssistantRuntimeProvider runtime={runtime}>
-              <ThreadPrimitive.Root className="chat-thread">
-                <ThreadPrimitive.Viewport className="chat-viewport">
-                  <ThreadPrimitive.Empty>
-                    <Text as="p" color="secondary" className="chat-empty">
-                      {sessionMode === 'voice'
-                        ? '音声セッションを開始すると、会話の文字起こしがここに表示されます。'
-                        : 'テキストセッションを開始すると、ここでテキストによる会話ができます。'}
-                    </Text>
-                  </ThreadPrimitive.Empty>
-                  <ThreadPrimitive.Messages
-                    components={{
-                      UserMessage,
-                      AssistantMessage,
-                    }}
-                  />
-                </ThreadPrimitive.Viewport>
-              </ThreadPrimitive.Root>
-            </AssistantRuntimeProvider>
-          </TurnUIContext.Provider>
-        );
-      })()}
+              {pendingLiveEvents.length > 0 && (
+                <VStack align="start" className="chat-row chat-row-agent">
+                  <VStack className="chat-streaming-slot">
+                    <StreamingStatusPanel events={pendingLiveEvents} isLiveOnly />
+                  </VStack>
+                </VStack>
+              )}
+              <VStack ref={chatEndRef as React.Ref<HTMLDivElement>} className="chat-scroll-anchor" />
+            </ThreadPrimitive.Viewport>
+          </ThreadPrimitive.Root>
+        </AssistantRuntimeProvider>
+      </TurnUIContext.Provider>
 
       {sessionMode === 'text' && (
         <HStack
           as="form"
           gap={2}
           align="end"
+          className="chat-composer-bar"
           onSubmit={(e: React.FormEvent) => {
             e.preventDefault();
             void handleSendText();

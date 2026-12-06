@@ -26,7 +26,7 @@ Google Calendar はローカルの MCP サーバーから予定を読み取れ�
 
 ### Astryx の導入
 
-`fronted-test/` に Astryx のコンポーネント、neutral テーマ、CLI を導入し、会話画面（`App.tsx` / `chain-of-thought.tsx`）のモード切替（`SegmentedControl`）・フォーム（`TextInput`）・状態表示（`StatusDot`）・接続/エラー通知（`Banner`）・外部操作の許可確認（`AlertDialog`）・処理ステップ開閉（`Collapsible`）・操作ボタン（`Button`）を Astryx コンポーネントへ統一しました。評価画面（`evaluation-web/`）は独立したプロジェクトです。
+`fronted-test/` に Astryx のコンポーネント、neutral テーマ、CLI を導入し、会話画面（`App.tsx` / `chain-of-thought.tsx`）のモード切替（`SegmentedControl`）・フォーム（`TextInput`）・状態表示（`StatusDot`）・接続/エラー通知（`Banner`）・外部操作の許可確認（`AlertDialog`）・操作ボタン（`Button`）を Astryx コンポーネントへ統一しました。チャット領域は `100dvh` の固定ヘッダー＋中央スクロール＋固定入力バー構成とし、User を右寄せ・Agent を左寄せ（各最大幅約 50%）で表示、処理中は現在の単一ステータスのみを左側に表示し、出力後は Agent 発言直下に初期閉の `streaming` 開閉（`Collapsible`）で全ステップ履歴を確認できるようにしました。評価画面（`evaluation-web/`）は独立したプロジェクトです。
 
 ### Voice Agent Lab の初回モック
 
