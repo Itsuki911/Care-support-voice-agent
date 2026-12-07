@@ -34,10 +34,10 @@ export function Pages({
     return `${path}?${search}`;
   };
   return (
-    <nav className="observation-list-pages" aria-label="検索結果のページ">
-      {page > 1 && <Link href={href(page - 1)}>前へ</Link>}
+    <nav className="observation-list-pages" aria-label="Pagination">
+      {page > 1 && <Link href={href(page - 1)}>Previous</Link>}
       <span>{page} / {total}</span>
-      {page < total && <Link href={href(page + 1)}>次へ</Link>}
+      {page < total && <Link href={href(page + 1)}>Next</Link>}
     </nav>
   );
 }

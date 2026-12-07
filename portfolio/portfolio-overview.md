@@ -96,6 +96,15 @@ Agent 設定は OpenRouter モデル、通常セッション用プロンプト�
   - `real-data.ts` のトレース詳細取得時のみ `metadata`（会話本文 `io` は含めない）を取得し、`/traces/[id]` に `parentObservationId` ベースの親子ツリー表示（親欠損スパン検出・相関ターン ID 表示）および音声制御・E2E・LLM キャンセル・Memory 統合テレメトリパネルを追加。
   - 検証結果: `Test-LiveKit` pytest 40/40 PASS、`evaluation-web` `tsc --noEmit` / `node --test tests/*.test.cjs` 17/17 PASS / `next build` 成功。
 
+### Voice Agent Lab 英語 UI 化・Agent 設定画面リデザイン（2026-12-07）
+
+- **全体共通（英語表記統一）**: `evaluation-web/` の全主要画面（Dashboard, Sessions, Traces, Insights, Evaluations, Eval Monitoring, Safety Evaluation, Config 各画面, Datasets, Experiments, Annotations, Run History）および `layout.tsx` (`lang="en"`), `sidebar.tsx`, `condition-filter-bar.tsx`, `pagination.tsx` を、直訳ではなく Web アプリ／AI 評価プラットフォーム標準の英語表現へ統一。データ層（`real-data.ts` の内部型やフォーム `name` 属性）は維持し既存機能への影響を回避。
+- **Agent 設定画面リデザイン (`evaluation-web/app/config/agent/`)**:
+  - 上部 4 つのサマリー（Model, Tools, RAG, Memory）をダッシュボードと同一の `.metrics-frameless` / `.metric-plain` スタイルへ統一（アイコン・増減表示なし）。
+  - グレーの説明文・注意書き（`.agent-panel-lead`, `.agent-field-help`, `.agent-callout-note`, `.agent-section-hint`, `.agent-apply-hint`, `.agent-side-caption` 等）をすべて削除。
+  - `fronted-test/AGENTS.md`（Astryx CLI を `fronted-test` にセットアップして `docs principles` を確認）のセマンティックトークン原則に基づき、`settings.css` の青系ハードコード色と角丸をすべてサイト共通のオレンジ・セマンティックトークン（`var(--accent)`, `var(--accent-soft)`, `var(--accent-border)`, `var(--radius)` 等）および `accent-color: var(--accent)` へ統一。
+  - 検証結果: `evaluation-web` `npm run typecheck` PASS、`npm run build` PASS。
+
 ### 全体構成図
 
 ```text

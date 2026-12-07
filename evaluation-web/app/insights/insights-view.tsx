@@ -30,16 +30,16 @@ const ACTIVE_STATUSES: Set<RunStatus> = new Set([
 ]);
 
 const STATUS_LABELS: Record<RunStatus, { text: string; tone: string }> = {
-  queued: { text: "待機中", tone: "running" },
-  syncing: { text: "Topics同期中", tone: "running" },
-  awaiting_cloud_topics: { text: "Cloud Topics未設定/待機", tone: "warn" },
-  normalizing: { text: "正規化・匿名化中", tone: "running" },
-  projecting_if_needed: { text: "座標投影・集計中", tone: "running" },
-  topics_ready: { text: "Topics準備完了", tone: "ok" },
-  generating_report: { text: "レポート生成中", tone: "running" },
-  completed: { text: "完了", tone: "ok" },
-  partial_failed: { text: "部分成功（Topics利用可）", tone: "warn" },
-  failed: { text: "失敗", tone: "err" },
+  queued: { text: "Queued", tone: "running" },
+  syncing: { text: "Syncing Topics", tone: "running" },
+  awaiting_cloud_topics: { text: "Awaiting Cloud Topics", tone: "warn" },
+  normalizing: { text: "Normalizing", tone: "running" },
+  projecting_if_needed: { text: "Projecting & Aggregating", tone: "running" },
+  topics_ready: { text: "Topics Ready", tone: "ok" },
+  generating_report: { text: "Generating Report", tone: "running" },
+  completed: { text: "Completed", tone: "ok" },
+  partial_failed: { text: "Partial (Topics Available)", tone: "warn" },
+  failed: { text: "Failed", tone: "err" },
 };
 
 function defaultDateRange() {
@@ -54,7 +54,7 @@ function formatJst(iso?: string | null): string {
   if (!iso) return "N/A";
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "N/A";
-  return new Intl.DateTimeFormat("ja-JP", {
+  return new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Tokyo",
     dateStyle: "short",
     timeStyle: "medium",
@@ -228,7 +228,7 @@ export default function InsightsView() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setEngineError(body.detail || "分析Runの作成に失敗しました。");
+        setEngineError(body.detail || "Failed to start Insights sync run.");
         return;
       }
       const created = body as RunRecord;
@@ -272,74 +272,74 @@ export default function InsightsView() {
             </div>
             <div>
               <h1>Conversation Insights</h1>
-              <p>Langfuse Topics 4観点分類・可視化・Insights Agentによる要約と改善提案</p>
+              <p>Topic clustering, visualization, and AI recommendations via Langfuse Topics</p>
             </div>
           </div>
           <div className="environment">
-            <div className="mode-switch" role="group" aria-label="Insights 画面切替">
+            <div className="mode-switch" role="group" aria-label="Insights view mode">
               <button
                 type="button"
                 aria-pressed={viewMode === "run"}
                 onClick={() => setViewMode("run")}
               >
-                実行画面
+                Run
               </button>
               <button
                 type="button"
                 aria-pressed={viewMode === "review"}
                 onClick={() => setViewMode("review")}
               >
-                確認画面
+                Review
               </button>
             </div>
             <strong>Langfuse Cloud</strong>
             <span>
               {config?.langfuse.connected
-                ? `接続済み (${config.langfuse.project_name || config.langfuse.project_id || "Project"})`
+                ? `Connected (${config.langfuse.project_name || config.langfuse.project_id || "Project"})`
                 : engineError
-                ? "Engine未接続"
-                : "未接続"}
+                ? "Engine Offline"
+                : "Disconnected"}
             </span>
           </div>
         </header>
 
         <div className="content">
           {viewMode === "run" ? (
-            <section className="run-screen" aria-label="Insights 実行設定">
+            <section className="run-screen" aria-label="Insights run configuration">
               <div className="run-screen-head">
-                <h2>分析の実行</h2>
-                <p>対象期間とオプションを指定して Topics 同期・分析を開始します。</p>
+                <h2>Run Analysis</h2>
+                <p>Select a date range and options to sync Langfuse Topics and generate insights.</p>
               </div>
 
               <div className="run-form">
                 <label className="field">
-                  <span>開始日（JST）</span>
+                  <span>Start Date (JST)</span>
                   <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
                 </label>
 
                 <label className="field">
-                  <span>終了日（JST）</span>
+                  <span>End Date (JST)</span>
                   <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
                 </label>
 
                 <label className="field">
-                  <span>環境フィルタ（任意）</span>
+                  <span>Environment (Optional)</span>
                   <input
                     type="text"
-                    placeholder="例: production"
+                    placeholder="e.g. production"
                     value={environment}
                     onChange={(e) => setEnvironment(e.target.value)}
                   />
                 </label>
 
                 <label className="field">
-                  <span>Run 履歴</span>
+                  <span>Run History</span>
                   <select
                     value={selectedRunId}
                     onChange={(e) => setSelectedRunId(e.target.value)}
                     disabled={!runs.length}
                   >
-                    {runs.length === 0 && <option value="">履歴なし</option>}
+                    {runs.length === 0 && <option value="">No runs yet</option>}
                     {runs.map((r) => (
                       <option key={r.run_id} value={r.run_id}>
                         {r.run_id} ({STATUS_LABELS[r.status]?.text || r.status})
@@ -354,12 +354,12 @@ export default function InsightsView() {
                     checked={generateReport}
                     onChange={(e) => setGenerateReport(e.target.checked)}
                   />
-                  <span>AI要約・改善案も生成</span>
+                  <span>Generate AI Summary &amp; Recommendations</span>
                 </label>
 
                 <div className="run-actions">
                   <button type="button" className="btn-secondary" onClick={fetchInitial}>
-                    <RefreshCw size={14} /> 更新
+                    <RefreshCw size={14} /> Refresh
                   </button>
                   {selectedRunId && (
                     <button
@@ -367,7 +367,7 @@ export default function InsightsView() {
                       className="btn-secondary"
                       onClick={() => setViewMode("review")}
                     >
-                      選択中のRunを確認
+                      View Selected Run
                     </button>
                   )}
                   <button
@@ -377,7 +377,7 @@ export default function InsightsView() {
                     onClick={handleCreateRun}
                   >
                     <Play size={15} />
-                    {creatingRun ? "同期開始中..." : "実行"}
+                    {creatingRun ? "Starting…" : "Run"}
                   </button>
                 </div>
               </div>
@@ -388,7 +388,7 @@ export default function InsightsView() {
                     <div className="banner error" role="alert">
                       <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
                       <div>
-                        <strong>Insights Engine 未接続:</strong> {engineError}
+                        <strong>Insights Engine Unavailable:</strong> {engineError}
                       </div>
                     </div>
                   )}
@@ -397,9 +397,9 @@ export default function InsightsView() {
                     <div className="banner warn">
                       <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
                       <div>
-                        <strong>Langfuse Cloud 側で Topics が未設定または解析待機中です。</strong>
+                        <strong>Langfuse Cloud Topics is not configured yet.</strong>
                         <div>
-                          Langfuse Cloud UI の Topics 画面で 4 観点（Intent / Sentiment / Outcome / Issues）と Rule を有効化すると、同期Runで分類・可視化・改善提案が利用できます。
+                          Enable the four facets (Intent, Sentiment, Outcome, Issues) and a Topic Rule in Langfuse Cloud UI, then run a sync.
                         </div>
                       </div>
                     </div>
@@ -412,12 +412,12 @@ export default function InsightsView() {
               <div className="review-topbar">
                 <div className="review-run-picker">
                   <select
-                    aria-label="Run 履歴を選択"
+                    aria-label="Select run"
                     value={selectedRunId}
                     onChange={(e) => setSelectedRunId(e.target.value)}
                     disabled={!runs.length}
                   >
-                    {runs.length === 0 && <option value="">履歴なし</option>}
+                    {runs.length === 0 && <option value="">No runs yet</option>}
                     {runs.map((r) => (
                       <option key={r.run_id} value={r.run_id}>
                         {r.run_id} ({STATUS_LABELS[r.status]?.text || r.status})
@@ -425,7 +425,7 @@ export default function InsightsView() {
                     ))}
                   </select>
                   <button type="button" className="btn-secondary" onClick={fetchInitial}>
-                    <RefreshCw size={14} /> 更新
+                    <RefreshCw size={14} /> Refresh
                   </button>
                   {selectedRun && (
                     <span className={`badge ${statusInfo?.tone || "neutral"}`}>
@@ -433,7 +433,7 @@ export default function InsightsView() {
                     </span>
                   )}
                   {selectedRun?.progress_message && (
-                    <span style={{ fontSize: 12.5, color: "#52525b" }}>
+                    <span style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
                       {selectedRun.progress_message}
                     </span>
                   )}
@@ -444,7 +444,7 @@ export default function InsightsView() {
                 <div className="banner error" role="alert" style={{ marginBottom: 16 }}>
                   <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
                   <div>
-                    <strong>Insights Engine エラー:</strong> {engineError}
+                    <strong>Insights Engine Error:</strong> {engineError}
                   </div>
                 </div>
               )}
@@ -469,8 +469,8 @@ export default function InsightsView() {
                     {!activeFacetResult ? (
                       <div className="empty-state">
                         {selectedRun
-                          ? "Topicsデータを同期・集計しています..."
-                          : "実行画面から分析を実行すると、ここに結果が表示されます。"}
+                          ? "Syncing and aggregating topic data…"
+                          : "Run an analysis from the Run tab to view results here."}
                       </div>
                     ) : (
                       <>
@@ -523,37 +523,37 @@ export default function InsightsView() {
 
                   <div className="overview-stats">
                     <div className="overview-stat-row">
-                      <span className="overview-stat-label">対象Trace</span>
+                      <span className="overview-stat-label">Total Traces</span>
                       <span className="overview-stat-value">
                         {selectedRun ? selectedRun.total_traces : "—"}
                       </span>
-                      <span className="overview-stat-detail">同期RunのユニークTrace</span>
+                      <span className="overview-stat-detail">Unique traces in run</span>
                     </div>
 
                     <div className="overview-stat-row">
-                      <span className="overview-stat-label">トピック割り当て済み</span>
+                      <span className="overview-stat-label">Assigned</span>
                       <span className="overview-stat-value">
                         {selectedRun ? selectedRun.analyzed_traces : "—"}
                       </span>
-                      <span className="overview-stat-detail">1つ以上の観点に割当</span>
+                      <span className="overview-stat-detail">Matched to ≥ 1 topic</span>
                     </div>
 
                     <div className="overview-stat-row">
-                      <span className="overview-stat-label">未割り当て / 欠損</span>
+                      <span className="overview-stat-label">Unassigned / Missing</span>
                       <span className="overview-stat-value">
                         {selectedRun ? selectedRun.unassigned_traces + selectedRun.failed_traces : "—"}
                       </span>
                       <span className="overview-stat-detail">
-                        未割当 {selectedRun?.unassigned_traces ?? 0} · 欠損 {selectedRun?.failed_traces ?? 0}
+                        Unassigned {selectedRun?.unassigned_traces ?? 0} · Missing {selectedRun?.failed_traces ?? 0}
                       </span>
                     </div>
 
                     <div className="overview-stat-row">
-                      <span className="overview-stat-label">最終更新</span>
+                      <span className="overview-stat-label">Last Updated</span>
                       <span className="overview-stat-value compact">
-                        {selectedRun ? formatJst(selectedRun.updated_at) : "未実行"}
+                        {selectedRun ? formatJst(selectedRun.updated_at) : "Never"}
                       </span>
-                      <span className="overview-stat-detail">日本時間（JST）</span>
+                      <span className="overview-stat-detail">JST</span>
                     </div>
                   </div>
 

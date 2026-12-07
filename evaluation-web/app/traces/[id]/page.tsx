@@ -1,11 +1,11 @@
 import Link from "next/link";
 import Sidebar from "../../sidebar";
-import { getObservations, getScores, groupTraces, jst, scoreTrace, selectedRange, usd } from "../../real-data";
+import { getObservations, getScores, groupTraces, jst, scoreTrace, selectedRange, sourceLabel, usd } from "../../real-data";
 import { buildObservationTree, extractVoiceTelemetry } from "../../trace-tree";
 import "../../observation-list.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "トレース詳細 | Voice Agent Lab" };
+export const metadata = { title: "Trace Details | Voice Agent Lab" };
 
 const ms = (value: number | null) => (value == null ? "N/A" : `${value.toFixed(1)} ms`);
 
@@ -24,46 +24,46 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
       <main className="observation-list">
         <header>
           <div>
-            <h1>トレース詳細</h1>
+            <h1>Trace Details</h1>
             <p>{id}</p>
           </div>
         </header>
         <div className="content">
           <section className="card panel">
-            <p>観測: {observations.source} · 評価: {scores.source}</p>
-            <p>セッション: {trace?.sessionId ? <Link href={`/sessions/${encodeURIComponent(trace.sessionId)}`}>{trace.sessionId}</Link> : "N/A"}</p>
-            <p>モデル: {trace?.model || "N/A"} · 計測コスト小計: {usd(trace?.cost ?? null)}</p>
+            <p>Observations: {sourceLabel(observations.source)} · Scores: {sourceLabel(scores.source)}</p>
+            <p>Session: {trace?.sessionId ? <Link href={`/sessions/${encodeURIComponent(trace.sessionId)}`}>{trace.sessionId}</Link> : "N/A"}</p>
+            <p>Model: {trace?.model || "N/A"} · Measured Cost: {usd(trace?.cost ?? null)}</p>
             {tree && (
               <p>
-                親子構造: ルート {tree.rootCount} 件 · 最大階層 {tree.maxDepth} ·{" "}
+                Hierarchy: {tree.rootCount} root · max depth {tree.maxDepth} ·{" "}
                 <span className="status-dot-label">
                   <span className={`status-dot ${tree.orphanCount > 0 ? "warn" : "ok"}`} aria-hidden="true" />
-                  {tree.orphanCount > 0 ? `親欠損スパン ${tree.orphanCount} 件` : "親子リンク正常"}
+                  {tree.orphanCount > 0 ? `${tree.orphanCount} orphan spans` : "Valid hierarchy"}
                 </span>
               </p>
             )}
-            <p>入出力・会話本文は取得していません。</p>
-            <Link href="/traces">← トレース一覧</Link>
+            <p>Raw input/output payloads are not fetched.</p>
+            <Link href="/traces">← Back to Traces</Link>
           </section>
 
           <section className="card panel">
-            <h2>スパン（親子ツリー）</h2>
+            <h2>Spans (Hierarchy)</h2>
             {tree && tree.nodes.length > 0 ? (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>名前（階層）</th>
-                      <th>開始日時（JST）</th>
-                      <th>種類</th>
-                      <th>相関ターンID</th>
-                      <th>モデル</th>
-                      <th>所要時間</th>
-                      <th>状態</th>
+                      <th>Span</th>
+                      <th>Started (JST)</th>
+                      <th>Type</th>
+                      <th>Turn ID</th>
+                      <th>Model</th>
+                      <th>Duration</th>
+                      <th>Level</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {tree.nodes.map(({ obs: o, depth, orphan }) => (
+                    {tree.nodes.map(({ obs: o, depth, orphan, turnCorrelationId }) => (
                       <tr key={o.id}>
                         <td>
                           <div className="span-tree-cell" style={{ paddingLeft: `calc(${Math.min(depth, 8)} * var(--spacing-4, 16px))` }}>
@@ -72,14 +72,14 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
                             {orphan && (
                               <span className="status-dot-label">
                                 <span className="status-dot warn" aria-hidden="true" />
-                                親欠損
+                                Orphan
                               </span>
                             )}
                           </div>
                         </td>
                         <td>{jst(o.startTime)}</td>
                         <td>{o.type || "N/A"}</td>
-                        <td>{o.metadata && typeof o.metadata["turn.correlation_id"] === "string" ? String(o.metadata["turn.correlation_id"]) : (o.metadata && typeof o.metadata["turn_id"] === "string" ? String(o.metadata["turn_id"]) : "—")}</td>
+                        <td>{turnCorrelationId || "—"}</td>
                         <td>{o.model || "N/A"}</td>
                         <td>{typeof o.latency === "number" ? `${o.latency.toFixed(2)} s` : "N/A"}</td>
                         <td>
@@ -97,28 +97,28 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
                 </table>
               </div>
             ) : (
-              <p>{observations.source === "取得失敗" ? "観測データを取得できません。" : "観測データがありません。"}</p>
+              <p>{observations.source === "取得失敗" ? "Failed to load observations." : "No observations found."}</p>
             )}
           </section>
 
           {telemetry && telemetry.hasAny && (
             <section className="card panel">
-              <h2>音声制御・E2E・Memory テレメトリ</h2>
+              <h2>Voice Control, E2E &amp; Memory Telemetry</h2>
               <div className="telemetry-section-grid">
                 {telemetry.e2eLatencies.length > 0 && (
                   <div className="telemetry-subpanel">
-                    <h3>E2E レイテンシ・コンテキスト規模</h3>
+                    <h3>E2E Latency &amp; Context Size</h3>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            <th>日時（JST）</th>
-                            <th>相関ターンID</th>
-                            <th>E2E総応答</th>
-                            <th>STT確定</th>
+                            <th>Timestamp (JST)</th>
+                            <th>Turn ID</th>
+                            <th>E2E Response</th>
+                            <th>STT Final</th>
                             <th>LLM TTFT</th>
                             <th>TTS TTFB</th>
-                            <th>履歴件数 / 文字数</th>
+                            <th>Messages / Chars</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -130,7 +130,7 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
                               <td>{ms(row.sttFinalMs)}</td>
                               <td>{ms(row.llmTtftMs)}</td>
                               <td>{ms(row.ttsTtfbMs)}</td>
-                              <td>{row.contextMessages ?? "N/A"} 件 / {row.contextChars ?? "N/A"} 文字</td>
+                              <td>{row.contextMessages ?? "N/A"} / {row.contextChars ?? "N/A"}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -141,16 +141,16 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
 
                 {telemetry.turnDetections.length > 0 && (
                   <div className="telemetry-subpanel">
-                    <h3>発話交代・終了判定</h3>
+                    <h3>Turn-Taking &amp; Endpointing</h3>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            <th>日時（JST）</th>
-                            <th>相関ターンID</th>
-                            <th>判定方式</th>
-                            <th>最終確定理由</th>
-                            <th>EOU遅延</th>
+                            <th>Timestamp (JST)</th>
+                            <th>Turn ID</th>
+                            <th>Method</th>
+                            <th>Finalization Reason</th>
+                            <th>EOU Delay</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -171,16 +171,16 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
 
                 {telemetry.interruptions.length > 0 && (
                   <div className="telemetry-subpanel">
-                    <h3>割り込み制御</h3>
+                    <h3>Interruption Control</h3>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            <th>speech_id</th>
-                            <th>検知→停止経過</th>
-                            <th>検知時刻</th>
-                            <th>判定時刻</th>
-                            <th>停止時刻</th>
+                            <th>Speech ID</th>
+                            <th>Candidate → Stop</th>
+                            <th>Detected</th>
+                            <th>Decided</th>
+                            <th>Stopped</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -201,17 +201,17 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
 
                 {telemetry.backchannels.length > 0 && (
                   <div className="telemetry-subpanel">
-                    <h3>相槌検出</h3>
+                    <h3>Backchannel Detection</h3>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            <th>区分</th>
-                            <th>重なり開始</th>
-                            <th>重なり終了</th>
-                            <th>agent_ended</th>
-                            <th>文字起こし扱い</th>
-                            <th>音声出力扱い</th>
+                            <th>Classification</th>
+                            <th>Overlap Start</th>
+                            <th>Overlap End</th>
+                            <th>Agent Ended</th>
+                            <th>Transcript</th>
+                            <th>Audio Output</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -233,17 +233,17 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
 
                 {telemetry.falseInterruptions.length > 0 && (
                   <div className="telemetry-subpanel">
-                    <h3>誤割り込みからの復帰</h3>
+                    <h3>False Interruption Recovery</h3>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            <th>speech_id</th>
-                            <th>resumed</th>
-                            <th>一時停止時刻</th>
-                            <th>再開時刻</th>
-                            <th>適用タイムアウト</th>
-                            <th>停止→再開時間</th>
+                            <th>Speech ID</th>
+                            <th>Resumed</th>
+                            <th>Paused At</th>
+                            <th>Resumed At</th>
+                            <th>Timeout</th>
+                            <th>Pause → Resume</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -265,17 +265,17 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
 
                 {telemetry.inactivities.length > 0 && (
                   <div className="telemetry-subpanel">
-                    <h3>長時間の沈黙検出</h3>
+                    <h3>Inactivity Detection</h3>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            <th>設定秒数</th>
-                            <th>タイマー起点</th>
-                            <th>満了時刻</th>
-                            <th>解除時刻</th>
-                            <th>away遷移</th>
-                            <th>アクション / 結果</th>
+                            <th>Timeout</th>
+                            <th>Started</th>
+                            <th>Expired</th>
+                            <th>Cleared</th>
+                            <th>Away Transition</th>
+                            <th>Action / Result</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -297,15 +297,15 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
 
                 {telemetry.llmTerminations.length > 0 && (
                   <div className="telemetry-subpanel">
-                    <h3>LLM 異常終了・キャンセル分類</h3>
+                    <h3>LLM Termination &amp; Cancellation</h3>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            <th>日時（JST）</th>
-                            <th>理由分類</th>
-                            <th>発生元</th>
-                            <th>レベル</th>
+                            <th>Timestamp (JST)</th>
+                            <th>Reason</th>
+                            <th>Source</th>
+                            <th>Level</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -325,17 +325,17 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
 
                 {telemetry.memoryConsolidations.length > 0 && (
                   <div className="telemetry-subpanel">
-                    <h3>Memory 保存・統合結果</h3>
+                    <h3>Memory Consolidation</h3>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            <th>日時（JST）</th>
-                            <th>状態</th>
-                            <th>保存発言数</th>
-                            <th>抽出</th>
-                            <th>新規 / 更新 / 削除 / スキップ</th>
-                            <th>エラー数</th>
+                            <th>Timestamp (JST)</th>
+                            <th>Status</th>
+                            <th>Saved Messages</th>
+                            <th>Extracted</th>
+                            <th>Add / Update / Delete / Skip</th>
+                            <th>Errors</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -359,16 +359,16 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
           )}
 
           <section className="card panel">
-            <h2>記録済み評価</h2>
+            <h2>Evaluation Scores</h2>
             {relevant.length ? (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>日時（JST）</th>
-                      <th>指標</th>
-                      <th>スコア</th>
-                      <th>判定</th>
+                      <th>Timestamp (JST)</th>
+                      <th>Metric</th>
+                      <th>Score</th>
+                      <th>Result</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -384,7 +384,7 @@ export default async function TracePage({ params }: { params: Promise<{ id: stri
                 </table>
               </div>
             ) : (
-              <p>{scores.source === "取得失敗" ? "評価データを取得できません。" : "記録済み評価がありません。"}</p>
+              <p>{scores.source === "取得失敗" ? "Failed to load evaluation scores." : "No evaluation scores recorded."}</p>
             )}
           </section>
         </div>

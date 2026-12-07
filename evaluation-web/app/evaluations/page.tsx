@@ -8,7 +8,7 @@ import "../observation-list.css";
 import "./evaluations.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "評価結果 | Voice Agent Lab" };
+export const metadata = { title: "Evaluations | Voice Agent Lab" };
 
 function strParam(value: string | string[] | undefined): string {
   return typeof value === "string" ? value.trim() : "";
@@ -74,8 +74,8 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
   };
 
   const conditions: ConditionSpec[] = [
-    { type: "dateRange", key: "evaluatedAt", label: "最終評価日時", fromParam: "from", toParam: "to" },
-    { type: "numberRange", key: "avgScore", label: "平均スコア", minParam: "scoreMin", maxParam: "scoreMax", step: "0.01", min: "0", max: "1", placeholderMin: "例: 0.7", placeholderMax: "例: 1.0" },
+    { type: "dateRange", key: "evaluatedAt", label: "Evaluated At", fromParam: "from", toParam: "to" },
+    { type: "numberRange", key: "avgScore", label: "Avg Score", minParam: "scoreMin", maxParam: "scoreMax", step: "0.01", min: "0", max: "1", placeholderMin: "e.g. 0.7", placeholderMax: "e.g. 1.0" },
   ];
 
   return (
@@ -84,46 +84,46 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
       <main className="observation-list">
         <header>
           <div>
-            <h1>評価結果</h1>
+            <h1>Evaluations</h1>
           </div>
         </header>
         <div className="content">
-          <section className="filter-toolbar" aria-label="検索条件">
+          <section className="filter-toolbar" aria-label="Search filters">
             <ConditionFilterBar
               actionPath="/evaluations"
-              searchPlaceholder="セッションID・スコア名・トレースID・Judgeで検索..."
+              searchPlaceholder="Search session ID, metric, trace ID, or judge..."
               initialValues={activeParams}
               conditions={conditions}
-              extraLinks={[{ href: "/evaluators/monitoring", label: "評価モニタリング →" }]}
+              extraLinks={[{ href: "/evaluators/monitoring", label: "Eval Monitoring →" }]}
             />
           </section>
           <section className="section-flat">
             <div className="panel-heading">
-              <h2>セッション別の評価</h2>
-              <span>{rows.length} 件</span>
+              <h2>Evaluations by Session</h2>
+              <span>{rows.length} sessions</span>
             </div>
             {!rows.length ? (
-              <p>条件に一致するスコアはありません。</p>
+              <p>No scores match the selected filters.</p>
             ) : (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>セッション</th>
-                      <th>最終評価日時（JST）</th>
-                      <th>指標数</th>
-                      <th>平均スコア</th>
-                      <th>詳細</th>
+                      <th>Session</th>
+                      <th>Last Evaluated (JST)</th>
+                      <th>Metrics</th>
+                      <th>Avg Score</th>
+                      <th>Details</th>
                     </tr>
                   </thead>
                   <tbody>
                     {paging.rows.map(row => (
                       <tr key={row.key}>
-                        <td>{row.sessionId ? <Link href={`/sessions/${encodeURIComponent(row.sessionId)}`}>{row.sessionId}</Link> : "セッション未紐付け"}</td>
+                        <td>{row.sessionId ? <Link href={`/sessions/${encodeURIComponent(row.sessionId)}`}>{row.sessionId}</Link> : "Unlinked Session"}</td>
                         <td>{jst(row.time)}</td>
                         <td>{row.scores.length}</td>
                         <td>{row.averageScore?.toFixed(2) ?? "N/A"}</td>
-                        <td><Link className="evaluation-detail-link" href={`/evaluations/${encodeURIComponent(row.key)}`}>詳細を確認</Link></td>
+                        <td><Link className="evaluation-detail-link" href={`/evaluations/${encodeURIComponent(row.key)}`}>View Details</Link></td>
                       </tr>
                     ))}
                   </tbody>

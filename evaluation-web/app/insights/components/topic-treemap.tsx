@@ -76,7 +76,7 @@ function CustomTreemapCell(props: TreemapNodeProps) {
             {name.length > Math.floor(width / 10) ? `${name.slice(0, Math.max(4, Math.floor(width / 10) - 1))}…` : name}
           </text>
           <text x={x + 8} y={y + 36} fill="#e2e8f0" fontSize={11}>
-            {size}件 ({(ratio * 100).toFixed(1)}%)
+            {size} ({(ratio * 100).toFixed(1)}%)
           </text>
         </>
       )}
@@ -94,7 +94,7 @@ export default function TopicTreemap({
   onSelectTopic: (topicId: string) => void;
 }) {
   if (!topics.length) {
-    return <div className="empty-state">この観点には表示可能なトピックがありません。</div>;
+    return <div className="empty-state">No topics available for this facet.</div>;
   }
 
   const data = topics.map((t) => ({
@@ -106,7 +106,7 @@ export default function TopicTreemap({
   }));
 
   return (
-    <div className="chart-box" role="img" aria-label="トピック分布 Treemap">
+    <div className="chart-box" role="img" aria-label="Topic distribution treemap">
       <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 640, height: 340 }}>
         <Treemap
           data={data}
@@ -123,7 +123,7 @@ export default function TopicTreemap({
           <Tooltip
             formatter={(value: unknown, _name: unknown, item: { payload?: { ratio?: number; description?: string } }) => {
               const pct = item?.payload?.ratio != null ? ` (${(item.payload.ratio * 100).toFixed(1)}%)` : "";
-              return [`${value} 件${pct}`, "割当Trace数"];
+              return [`${value}${pct}`, "Assigned Traces"];
             }}
           />
         </Treemap>

@@ -44,7 +44,7 @@ async function proxyRequest(request: NextRequest, params: Promise<{ path: string
     return NextResponse.json(
       {
         error: "insights_engine_unavailable",
-        detail: `Insights Engine (${INSIGHTS_API_BASE}) に接続できません。uv --directory insights-engine run uvicorn insights_engine.main:app --port 8010 で起動してください。`,
+        detail: `Cannot connect to Insights Engine (${INSIGHTS_API_BASE}). Start it with: uv --directory insights-engine run uvicorn insights_engine.main:app --port 8010`,
       },
       { status: 503 }
     );

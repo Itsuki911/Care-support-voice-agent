@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { RecommendationItem } from "../types";
 
 const CATEGORIES = [
-  { id: "all", label: "すべて" },
+  { id: "all", label: "All" },
   { id: "system_prompt", label: "System Prompt" },
   { id: "new_tool", label: "New Tool" },
   { id: "harness", label: "Agent Harness" },
@@ -29,8 +29,8 @@ export default function Recommendations({
   return (
     <section className="card panel">
       <div className="viz-header">
-        <h2>改善提案（Recommendations）</h2>
-        <div className="tabs" role="group" aria-label="改善案カテゴリ">
+        <h2>Recommendations</h2>
+        <div className="tabs" role="group" aria-label="Recommendation categories">
           {CATEGORIES.map((c) => (
             <button
               key={c.id}
@@ -46,7 +46,7 @@ export default function Recommendations({
 
       {filtered.length === 0 ? (
         <div className="empty-state">
-          該当カテゴリの改善提案はありません（根拠が十分な場合のみ提案を生成します）。
+          No recommendations for this category.
         </div>
       ) : (
         <div className="rec-list">
@@ -55,33 +55,34 @@ export default function Recommendations({
               <div className="rec-head">
                 <strong>{rec.title}</strong>
                 <div className="rec-meta">
-                  <span className="rec-meta-text">{rec.category} · 信頼度: {rec.confidence}</span>
-                  <span className={`badge ${PRIORITY_BADGE[rec.priority]}`}>優先度: {rec.priority}</span>
+                  <span className="badge neutral">{rec.category}</span>
+                  <span className={`badge ${PRIORITY_BADGE[rec.priority]}`}>Priority: {rec.priority}</span>
+                  <span className="badge neutral">Confidence: {rec.confidence}</span>
                   <span className={`badge ${rec.evidence_verified ? "ok" : "warn"}`}>
-                    {rec.evidence_verified ? "根拠ID照合済" : "根拠要確認"}
+                    {rec.evidence_verified ? "Evidence Verified" : "Needs Review"}
                   </span>
                 </div>
               </div>
 
               <dl className="rec-dl">
                 <div>
-                  <dt>現行挙動</dt>
+                  <dt>Current Behavior</dt>
                   <dd>{rec.current_behavior}</dd>
                 </div>
                 <div>
-                  <dt>提案する変更（手動レビュー後に適用）</dt>
+                  <dt>Proposed Change (Manual Review Required)</dt>
                   <dd>{rec.proposed_change}</dd>
                 </div>
                 <div>
-                  <dt>根拠・影響件数</dt>
+                  <dt>Evidence &amp; Impact</dt>
                   <dd>
-                    {rec.reason}（影響Trace数: <strong>{rec.affected_trace_count}件</strong>）
+                    {rec.reason} (Affected traces: <strong>{rec.affected_trace_count}</strong>)
                   </dd>
                 </div>
                 <div>
-                  <dt>期待効果（仮説） / 検証方法</dt>
+                  <dt>Expected Effect (Hypothesis) / Validation</dt>
                   <dd>
-                    {rec.expected_effect} / 検証: {rec.validation_method}
+                    {rec.expected_effect} / Validation: {rec.validation_method}
                   </dd>
                 </div>
               </dl>
@@ -106,7 +107,7 @@ export default function Recommendations({
               )}
 
               {rec.verification_notes.length > 0 && (
-                <div style={{ fontSize: 12, color: "#92400e", background: "#fffbeb", padding: "6px 8px", borderRadius: 6 }}>
+                <div style={{ fontSize: 12, color: "#92400e", background: "#fffbeb", padding: "6px 8px" }}>
                   {rec.verification_notes.join(" / ")}
                 </div>
               )}

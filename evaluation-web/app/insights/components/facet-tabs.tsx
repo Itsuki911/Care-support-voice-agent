@@ -1,13 +1,12 @@
 "use client";
 
-import { Lightbulb } from "lucide-react";
 import type { CanonicalFacet, FacetResult } from "../types";
 
 const FACET_META: { id: CanonicalFacet; label: string; desc: string }[] = [
-  { id: "intent", label: "Intent", desc: "ユーザーの目的" },
-  { id: "sentiment", label: "Sentiment", desc: "発話から観測される感情・態度" },
-  { id: "outcome", label: "Outcome", desc: "目的達成状況" },
-  { id: "issues", label: "Issues", desc: "会話・Agent処理上の問題" },
+  { id: "intent", label: "Intent", desc: "User goals and requests" },
+  { id: "sentiment", label: "Sentiment", desc: "Observed user sentiment and tone" },
+  { id: "outcome", label: "Outcome", desc: "Task completion status" },
+  { id: "issues", label: "Issues", desc: "Conversation and agent issues" },
 ];
 
 export default function FacetTabs({
@@ -25,13 +24,13 @@ export default function FacetTabs({
   chartMode: "treemap" | "scatter";
   onSelectChartMode: (mode: "treemap" | "scatter") => void;
   facets: Record<string, FacetResult>;
-  showRecommendations: boolean;
-  recommendationCount: number;
-  onToggleRecommendations: () => void;
+  showRecommendations?: boolean;
+  recommendationCount?: number;
+  onToggleRecommendations?: () => void;
 }) {
   return (
-    <div className="viz-toolbar">
-      <div className="viz-toolbar-group tabs" role="tablist" aria-label="4観点（Facets）">
+    <div className="viz-header">
+      <div className="tabs" role="tablist" aria-label="Topic facets">
         {FACET_META.map((item) => {
           const fr = facets[item.id];
           const countLabel = fr ? ` (${fr.assigned_trace_count}/${fr.valid_trace_count})` : "";
@@ -51,10 +50,7 @@ export default function FacetTabs({
           );
         })}
       </div>
-
-      <span className="viz-toolbar-divider" aria-hidden="true" />
-
-      <div className="viz-toolbar-group tabs" role="group" aria-label="グラフ表示切替">
+      <div className="tabs" role="group" aria-label="Chart view">
         <button
           type="button"
           aria-pressed={chartMode === "treemap"}
@@ -69,18 +65,15 @@ export default function FacetTabs({
         >
           Scatter
         </button>
-      </div>
-
-      <div className="viz-toolbar-right">
-        <button
-          type="button"
-          className="btn-accent-outline"
-          aria-pressed={showRecommendations}
-          onClick={onToggleRecommendations}
-        >
-          <Lightbulb size={15} />
-          改善提案{recommendationCount > 0 ? ` (${recommendationCount})` : ""}
-        </button>
+        {onToggleRecommendations && (
+          <button
+            type="button"
+            aria-pressed={Boolean(showRecommendations)}
+            onClick={onToggleRecommendations}
+          >
+            Recommendations ({recommendationCount ?? 0})
+          </button>
+        )}
       </div>
     </div>
   );

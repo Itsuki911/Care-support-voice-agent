@@ -4,7 +4,7 @@ import "./insights.css";
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Insights | Voice Agent Lab",
-  description: "Langfuse Topics による4観点分類・可視化・AI要約と改善提案",
+  description: "Conversation clustering, topic visualization, and AI recommendations powered by Langfuse Topics",
 };
 
 export default function InsightsPage() {

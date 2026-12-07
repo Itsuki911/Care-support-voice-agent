@@ -6,7 +6,7 @@ import { avg, getObservations, getScores, groupTraces, jst, scoreTrace, selected
 import "../observation-list.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "セッション一覧 | Voice Agent Lab" };
+export const metadata = { title: "Sessions | Voice Agent Lab" };
 
 function strParam(value: string | string[] | undefined): string {
   return typeof value === "string" ? value.trim() : "";
@@ -102,10 +102,10 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
   };
 
   const conditions: ConditionSpec[] = [
-    { type: "dateRange", key: "period", label: "期間", fromParam: "from", toParam: "to" },
-    { type: "select", key: "model", label: "モデル", param: "model", options: modelOptions },
-    { type: "numberRange", key: "score", label: "評価平均", minParam: "scoreMin", maxParam: "scoreMax", step: "0.01", min: "0", max: "1", placeholderMin: "例: 0.7", placeholderMax: "例: 1.0" },
-    { type: "numberRange", key: "cost", label: "計測コスト小計", minParam: "costMin", maxParam: "costMax", step: "0.0001", min: "0", unit: "$", placeholderMin: "例: 0.001", placeholderMax: "例: 0.05" },
+    { type: "dateRange", key: "period", label: "Date Range", fromParam: "from", toParam: "to" },
+    { type: "select", key: "model", label: "Model", param: "model", options: modelOptions },
+    { type: "numberRange", key: "score", label: "Avg Score", minParam: "scoreMin", maxParam: "scoreMax", step: "0.01", min: "0", max: "1", placeholderMin: "e.g. 0.7", placeholderMax: "e.g. 1.0" },
+    { type: "numberRange", key: "cost", label: "Cost", minParam: "costMin", maxParam: "costMax", step: "0.0001", min: "0", unit: "$", placeholderMin: "e.g. 0.001", placeholderMax: "e.g. 0.05" },
   ];
 
   return (
@@ -114,36 +114,36 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
       <main className="observation-list">
         <header>
           <div>
-            <h1>セッション一覧</h1>
+            <h1>Sessions</h1>
           </div>
         </header>
         <div className="content">
-          <section className="filter-toolbar" aria-label="検索条件">
+          <section className="filter-toolbar" aria-label="Search filters">
             <ConditionFilterBar
               actionPath="/sessions"
-              searchPlaceholder="キーワードで検索..."
+              searchPlaceholder="Search sessions or models..."
               initialValues={activeParams}
               conditions={conditions}
             />
           </section>
           <section className="section-flat">
             <div className="panel-heading">
-              <h2>検索結果</h2>
-              <span>{rows.length} 件</span>
+              <h2>Results</h2>
+              <span>{rows.length} sessions</span>
             </div>
             {rows.length === 0 ? (
-              <p>条件に一致するセッションはありません。</p>
+              <p>No sessions match the selected filters.</p>
             ) : (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>セッションID</th>
-                      <th>期間内の観測開始（JST）</th>
-                      <th>モデル</th>
-                      <th>トレース</th>
-                      <th>評価平均</th>
-                      <th>計測コスト小計</th>
+                      <th>Session ID</th>
+                      <th>Started (JST)</th>
+                      <th>Model</th>
+                      <th>Traces</th>
+                      <th>Avg Score</th>
+                      <th>Measured Cost</th>
                     </tr>
                   </thead>
                   <tbody>

@@ -4,7 +4,7 @@ import { getMemoryOverview, getModelComparisons, getRuntimeSettings } from "./ru
 import "./settings.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Agent設定 | Voice Agent Lab" };
+export const metadata = { title: "Agent Settings | Voice Agent Lab" };
 export default async function AgentSettingsPage() {
   const settings = getRuntimeSettings();
   const [comparisons, memory] = await Promise.all([getModelComparisons(), getMemoryOverview()]);
