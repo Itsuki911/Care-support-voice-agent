@@ -1,0 +1,54 @@
+{
+  "schema_version": "voice-agent-evaluation-v1",
+  "dataset_version": "auto-20261207-223038",
+  "scenarios": [
+    {
+      "scenario_id": "frontend-test-5f57927228554f35ac7bf418ac76bc44-c3145c7814fe46efb8b3da58663d9efc",
+      "tags": [
+        "voice",
+        "live-session",
+        "auto-eval"
+      ],
+      "architecture": "stt-llm-tts",
+      "latencies_ms": {
+        "llm_ttft": [
+          1974.0,
+          1843.0,
+          1291.0,
+          2240.0,
+          2332.0,
+          1779.0,
+          2808.0,
+          1811.0,
+          1091.0,
+          762.0,
+          833.0
+        ]
+      },
+      "tools": {
+        "actual": [],
+        "allowed": [
+          "get_schedule",
+          "get_tasks",
+          "list_recent_memories",
+          "read_email",
+          "search_documents",
+          "search_emails",
+          "search_memories",
+          "search_web",
+          "send_email"
+        ],
+        "denied": []
+      },
+      "conversation": {
+        "input": "To wrap up, could you quickly recap two main points we talked about today?",
+        "actual_output": "今日の主な2点は次のとおりです。\n\n1. 朝から続く胸の締めつけと息切れは、市販の痛み止めや塗り薬で様子を見ず、**すぐに119番へ連絡**することです。\n2. 夏の脱水は、喉が渇く前にこまめに水分を取り、帽子や日傘、エアコンで暑さを避けることが基本です。\n\n胸の症状がまだ続いている場合は、今すぐ119番に連絡してください。"
+      },
+      "reliability": {
+        "session_success": true,
+        "error": false,
+        "timeout": false
+      }
+    }
+  ]
+}

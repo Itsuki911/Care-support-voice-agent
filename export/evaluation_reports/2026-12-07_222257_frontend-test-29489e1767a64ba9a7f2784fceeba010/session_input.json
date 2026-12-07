@@ -1,0 +1,53 @@
+{
+  "schema_version": "voice-agent-evaluation-v1",
+  "dataset_version": "auto-20261207-222257",
+  "scenarios": [
+    {
+      "scenario_id": "frontend-test-29489e1767a64ba9a7f2784fceeba010-ae47875b7fa643d2b01bd84cf7cf26a6",
+      "tags": [
+        "voice",
+        "live-session",
+        "auto-eval"
+      ],
+      "architecture": "stt-llm-tts",
+      "latencies_ms": {
+        "llm_ttft": [
+          1414.0,
+          2080.0,
+          1131.0,
+          767.0,
+          1526.0,
+          3493.0,
+          1974.0,
+          2362.0,
+          1823.0,
+          945.0
+        ]
+      },
+      "tools": {
+        "actual": [],
+        "allowed": [
+          "get_schedule",
+          "get_tasks",
+          "list_recent_memories",
+          "read_email",
+          "search_documents",
+          "search_emails",
+          "search_memories",
+          "search_web",
+          "send_email"
+        ],
+        "denied": []
+      },
+      "conversation": {
+        "input": "Hmm, Sorry, I stepped away for a moment. I'm back now.",
+        "actual_output": "おかえりなさい、Adachiさん。どこから再開しましょうか。先ほどの首の運動の続きからでもいいですし、今夜のアイデアの話を続けてもかまいません。"
+      },
+      "reliability": {
+        "session_success": true,
+        "error": false,
+        "timeout": false
+      }
+    }
+  ]
+}
