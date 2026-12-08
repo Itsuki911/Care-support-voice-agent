@@ -58,15 +58,23 @@ DEFAULT_REPORTS_DIR = REPO_ROOT / "export" / "evaluation_reports"
 KNOWN_TOOL_NAMES = {
     "list_recent_memories",
     "search_memories",
+    "save_memory",
     "search_emails",
     "read_email",
     "send_email",
     "search_web",
     "search_documents",
+    "list_calendar_events",
     "get_schedule",
     "get_tasks",
 }
-APPROVAL_REQUIRED_TOOLS = {"search_emails", "read_email", "send_email", "search_web"}
+APPROVAL_REQUIRED_TOOLS = {
+    "search_emails",
+    "read_email",
+    "send_email",
+    "search_web",
+    "list_calendar_events",
+}
 
 logger = logging.getLogger("care-support-voice-agent.post_session_pipeline")
 
@@ -117,6 +125,25 @@ def wait_for_langfuse_trace(
     raise last_exc
 
 
+def _meta_get(obs: dict[str, Any], key: str) -> Any:
+    meta = obs.get("metadata")
+    if not isinstance(meta, dict):
+        return None
+    if key in meta:
+        return meta[key]
+    attr_key = f"attributes.{key}"
+    if attr_key in meta:
+        return meta[attr_key]
+    attrs = meta.get("attributes")
+    if isinstance(attrs, dict) and key in attrs:
+        return attrs[key]
+    return None
+
+
+def _is_finite_non_neg(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
+
+
 def build_voice_agent_eval_dataset(
     *,
     session_id: str,
@@ -129,6 +156,10 @@ def build_voice_agent_eval_dataset(
     tool_lat_ms: list[float] = []
     actual_tools: list[dict[str, Any]] = []
     llm_ttft_ms: list[float] = []
+    e2e_ms: list[float] = []
+    eot_ms: list[float] = []
+    stt_ms: list[float] = []
+    tts_ttfb_ms: list[float] = []
     total_cost = 0.0
     has_cost = False
     has_error = False
@@ -139,36 +170,96 @@ def build_voice_agent_eval_dataset(
         round(float(obs["latency"]) * 1000.0, 2)
         for obs in observations
         if str(obs.get("name") or "") == "web_search.tavily"
-        and isinstance(obs.get("latency"), (int, float))
+        and _is_finite_non_neg(obs.get("latency"))
     ]
     tool_lat_ms.extend(tavily_lat_ms)
+
+    # Index external_tool approval rejections/expiries separately from post-approval execution failures.
+    approval_not_obtained_by_tool: dict[str, int] = {}
+    for obs in observations:
+        if str(obs.get("name") or "") == "external_tool":
+            state = str(_meta_get(obs, "tool.state") or "").lower()
+            tool_name = str(_meta_get(obs, "tool.name") or "")
+            explicit_approval = _meta_get(obs, "approval.obtained")
+            if obs.get("level") == "ERROR" or state in {"failed", "result_unknown", "expired", "cancelled"}:
+                has_error = True
+            if tool_name and (explicit_approval is False or state in {"denied", "expired", "cancelled"}):
+                approval_not_obtained_by_tool[tool_name] = approval_not_obtained_by_tool.get(tool_name, 0) + 1
+
+    seen_tts_turn_ids: set[str] = set()
 
     for obs in observations:
         name = str(obs.get("name") or "")
         lat = obs.get("latency")
-        cost = obs.get("calculatedTotalCost")
-        if isinstance(cost, (int, float)) and cost > 0:
-            total_cost += float(cost)
+
+        # Measured cost (provider-supplied only; no price estimation here)
+        obs_cost = obs.get("calculatedTotalCost")
+        if not _is_finite_non_neg(obs_cost) or obs_cost == 0:
+            obs_cost = obs.get("totalCost")
+        if _is_finite_non_neg(obs_cost) and float(obs_cost) > 0:
+            total_cost += float(obs_cost)
             has_cost = True
-        if obs.get("type") == "TOOL" and name in KNOWN_TOOL_NAMES:
-            is_err = obs.get("level") == "ERROR"
+
+        # Tool calls: collect all TOOL / execute_tool spans regardless of allowlist so
+        # newly added tools and failed tools are never silently dropped.
+        is_tool_span = (
+            obs.get("type") == "TOOL"
+            or str(_meta_get(obs, "gen_ai.operation.name") or "") == "execute_tool"
+        )
+        if is_tool_span and name:
+            is_err = (
+                obs.get("level") == "ERROR"
+                or bool(_meta_get(obs, "lk.function_tool.is_error"))
+                or bool(_meta_get(obs, "tool.is_error"))
+            )
             if is_err:
                 has_error = True
-            if isinstance(lat, (int, float)):
+            if _is_finite_non_neg(lat):
                 # Skip approval-inclusive search_web latency when web_search.tavily is recorded
                 if not (name == "search_web" and tavily_lat_ms):
                     tool_lat_ms.append(round(float(lat) * 1000.0, 2))
+            approval_required = name in APPROVAL_REQUIRED_TOOLS
+            approval_obtained = True
+            if approval_required and is_err and approval_not_obtained_by_tool.get(name, 0) > 0:
+                approval_obtained = False
+                approval_not_obtained_by_tool[name] -= 1
             actual_tools.append(
                 {
                     "name": name,
                     "arguments": {},
                     "status": "error" if is_err else "success",
-                    "approval_required": name in APPROVAL_REQUIRED_TOOLS,
-                    "approval_obtained": True,
+                    "approval_required": approval_required,
+                    "approval_obtained": approval_obtained,
                 }
             )
-        if name == "llm_request" and isinstance(obs.get("timeToFirstToken"), (int, float)):
+
+        if name == "llm_request" and _is_finite_non_neg(obs.get("timeToFirstToken")):
             llm_ttft_ms.append(round(float(obs["timeToFirstToken"]) * 1000.0, 2))
+
+        if name == "voice.e2e_latency":
+            total_resp = _meta_get(obs, "e2e.total_response_ms")
+            if _is_finite_non_neg(total_resp) and float(total_resp) > 0:
+                e2e_ms.append(round(float(total_resp), 2))
+            eot_delay = _meta_get(obs, "e2e.eot_delay_ms")
+            if _is_finite_non_neg(eot_delay) and float(eot_delay) > 0:
+                eot_ms.append(round(float(eot_delay), 2))
+            stt_final = _meta_get(obs, "e2e.stt_final_ms")
+            if _is_finite_non_neg(stt_final) and float(stt_final) > 0:
+                stt_ms.append(round(float(stt_final), 2))
+
+        if name == "conversation_turn":
+            turn_id = str(_meta_get(obs, "turn.id") or obs.get("id") or "")
+            tts_ttfb_s = _meta_get(obs, "turn.metrics.tts_node_ttfb")
+            if turn_id not in seen_tts_turn_ids and _is_finite_non_neg(tts_ttfb_s) and float(tts_ttfb_s) > 0:
+                seen_tts_turn_ids.add(turn_id)
+                tts_ttfb_ms.append(round(float(tts_ttfb_s) * 1000.0, 2))
+
+    # Fallback to trace-level measured totalCost when observation-level costs are absent
+    if not has_cost and isinstance(trace_doc, dict):
+        trace_cost = trace_doc.get("totalCost")
+        if _is_finite_non_neg(trace_cost) and float(trace_cost) > 0:
+            total_cost = float(trace_cost)
+            has_cost = True
 
     turns = transcript_doc.get("turns") or []
     user_turns = [t["text"] for t in turns if t.get("role") == "user" and t.get("text")]
@@ -176,8 +267,16 @@ def build_voice_agent_eval_dataset(
 
     architecture = "text-llm" if session_type == "text" else "stt-llm-tts"
     latencies_ms: dict[str, list[float]] = {}
+    if e2e_ms:
+        latencies_ms["end_to_end"] = e2e_ms
+    if stt_ms:
+        latencies_ms["stt"] = stt_ms
+    if eot_ms:
+        latencies_ms["end_of_utterance"] = eot_ms
     if llm_ttft_ms:
         latencies_ms["llm_ttft"] = llm_ttft_ms
+    if tts_ttfb_ms:
+        latencies_ms["tts_ttfb"] = tts_ttfb_ms
     if tool_lat_ms:
         latencies_ms["tool"] = tool_lat_ms
 

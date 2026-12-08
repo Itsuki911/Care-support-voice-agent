@@ -152,6 +152,7 @@ class _InterruptionCandidate:
     decided_at: float | None = None
     paused_at: float | None = None
     stopped_at: float | None = None
+    user_ended_at: float | None = None
     overlap_started_at: float | None = None
     transcript_text: str = ""
     classification: str = "pending"
@@ -197,6 +198,8 @@ class VoiceTurnTelemetryTracker:
         self._user_state: str = "listening"
         self._pending_interruption: _InterruptionCandidate | None = None
         self._last_paused_interruption: _InterruptionCandidate | None = None
+        self._last_agent_paused_at: float | None = None
+        self._last_candidate_detected_at: float | None = None
         self._inactivity = _InactivityTimerState(timeout_seconds=self.config.user_away_timeout_s)
         self._last_eot_prediction: dict[str, float] | None = None
         self._session_closing: bool = False
@@ -356,7 +359,21 @@ class VoiceTurnTelemetryTracker:
 
         # User stops speaking -> end of utterance candidate
         elif old_state == "speaking" and new_state == "listening":
-            if self._pending_interruption is None:
+            if self._pending_interruption is not None:
+                cand = self._pending_interruption
+                cand.user_ended_at = now
+                speech_dur_s = max(0.0, now - cand.detected_at)
+                # If agent kept speaking without deciding to interrupt and user speech was
+                # shorter than min_interruption_duration_s, clear stale candidate so normal
+                # agent speech completion later is not misreported as a long interruption.
+                if (
+                    self._agent_state == "speaking"
+                    and cand.decided_at is None
+                    and speech_dur_s < self.config.min_interruption_duration_s
+                ):
+                    self._last_candidate_detected_at = cand.detected_at
+                    self._pending_interruption = None
+            else:
                 self.on_user_turn_finalized(
                     finalization_reason="vad_end_of_speech",
                     timestamp=now,
@@ -442,32 +459,44 @@ class VoiceTurnTelemetryTracker:
 
         # Agent stops speaking
         if old_state == "speaking" and new_state != "speaking":
+            self._last_agent_paused_at = now
             # If an interruption candidate was active, audio has now stopped
             if self._pending_interruption is not None:
                 cand = self._pending_interruption
-                cand.stopped_at = now
-                cand.paused_at = now
-                if cand.decided_at is None:
-                    cand.decided_at = now
-                elapsed_ms = round(max(0.0, (cand.stopped_at - cand.detected_at) * 1000.0), 2)
-                self.interruption_count += 1
-                self._emit_span(
-                    "voice.interruption_control",
-                    {
-                        "langfuse.observation.type": "event",
-                        "interruption.speech_id": cand.speech_id or "",
-                        "turn.correlation_id": cand.turn_correlation_id or "",
-                        "interruption.detected_at": _iso_from_epoch(cand.detected_at),
-                        "interruption.decided_at": _iso_from_epoch(cand.decided_at),
-                        "interruption.stopped_at": _iso_from_epoch(cand.stopped_at),
-                        "interruption.candidate_to_stop_ms": elapsed_ms,
-                        "interruption.min_duration_ms": round(self.config.min_interruption_duration_s * 1000.0, 1),
-                        "interruption.min_words": self.config.min_interruption_words,
-                    },
-                    level="WARNING",
+                stale_after_s = max(1.0, self.config.false_interruption_timeout_s)
+                is_stale_untriggered = (
+                    cand.decided_at is None
+                    and cand.user_ended_at is not None
+                    and (now - cand.user_ended_at) > stale_after_s
                 )
-                self._last_paused_interruption = cand
-                self._pending_interruption = None
+                if is_stale_untriggered:
+                    # User stopped speaking long before agent finished; agent completed normally.
+                    self._last_candidate_detected_at = cand.detected_at
+                    self._pending_interruption = None
+                else:
+                    cand.stopped_at = now
+                    cand.paused_at = now
+                    if cand.decided_at is None:
+                        cand.decided_at = now
+                    elapsed_ms = round(max(0.0, (cand.stopped_at - cand.detected_at) * 1000.0), 2)
+                    self.interruption_count += 1
+                    self._emit_span(
+                        "voice.interruption_control",
+                        {
+                            "langfuse.observation.type": "event",
+                            "interruption.speech_id": cand.speech_id or "",
+                            "turn.correlation_id": cand.turn_correlation_id or "",
+                            "interruption.detected_at": _iso_from_epoch(cand.detected_at),
+                            "interruption.decided_at": _iso_from_epoch(cand.decided_at),
+                            "interruption.stopped_at": _iso_from_epoch(cand.stopped_at),
+                            "interruption.candidate_to_stop_ms": elapsed_ms,
+                            "interruption.min_duration_ms": round(self.config.min_interruption_duration_s * 1000.0, 1),
+                            "interruption.min_words": self.config.min_interruption_words,
+                        },
+                        level="WARNING",
+                    )
+                    self._last_paused_interruption = cand
+                    self._pending_interruption = None
             if new_state == "listening":
                 self._start_inactivity_timer(now)
         elif new_state == "listening" and self._inactivity.started_at is None:
@@ -572,7 +601,12 @@ class VoiceTurnTelemetryTracker:
 
         paused_cand = self._last_paused_interruption or self._pending_interruption
         speech_id = (paused_cand.speech_id if paused_cand else None) or self._active_speech_id or ""
-        paused_at = paused_cand.paused_at if paused_cand and paused_cand.paused_at else None
+        paused_at = (
+            (paused_cand.paused_at if paused_cand and paused_cand.paused_at else None)
+            or self._last_agent_paused_at
+            or (paused_cand.detected_at if paused_cand else None)
+            or self._last_candidate_detected_at
+        )
         resumed_at = now if resumed else None
         pause_to_resume_ms = (
             round(max(0.0, (resumed_at - paused_at) * 1000.0), 2)

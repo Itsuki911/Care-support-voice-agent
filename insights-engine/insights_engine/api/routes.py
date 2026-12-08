@@ -271,3 +271,24 @@ async def retry_run_report(run_id: str, request: Request) -> RunRecord:
     assert updated is not None
     svc.worker.enqueue_report_retry(run_id)
     return updated
+
+
+@router.get("/costs")
+async def list_insights_costs(
+    request: Request,
+    limit: int = Query(default=200, ge=1, le=500),
+) -> dict[str, Any]:
+    reports = _svc(request).repo.list_reports(limit=limit)
+    entries = [
+        {
+            "run_id": r.run_id,
+            "generated_at": r.generated_at.isoformat(),
+            "model": r.model,
+            "status": r.status,
+            "input_tokens": r.input_tokens,
+            "output_tokens": r.output_tokens,
+            "cost_usd": r.cost_usd,
+        }
+        for r in reports
+    ]
+    return {"entries": entries}

@@ -113,6 +113,7 @@ class InsightsRepository(Protocol):
     def get_config_snapshot(self, run_id: str) -> AgentConfigSnapshot | None: ...
     def save_report(self, run_id: str, report: InsightsReport) -> None: ...
     def get_report(self, run_id: str) -> InsightsReport | None: ...
+    def list_reports(self, limit: int = 200) -> list[InsightsReport]: ...
 
 
 def _row_to_run(row: dict[str, Any]) -> RunRecord:
@@ -450,6 +451,23 @@ class PostgresInsightsRepository:
         raw = row["report_json"]
         return InsightsReport.model_validate(json.loads(raw) if isinstance(raw, str) else raw)
 
+    def list_reports(self, limit: int = 200) -> list[InsightsReport]:
+        with self._pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT report_json FROM insights_reports ORDER BY generated_at DESC LIMIT %s",
+                    (limit,),
+                )
+                rows = cur.fetchall()
+        reports: list[InsightsReport] = []
+        for row in rows:
+            raw = row["report_json"]
+            try:
+                reports.append(InsightsReport.model_validate(json.loads(raw) if isinstance(raw, str) else raw))
+            except Exception:
+                continue
+        return reports
+
 
 class InMemoryInsightsRepository:
     """Thread-safe in-memory repository for unit tests and DB-less fallback."""
@@ -578,6 +596,10 @@ class InMemoryInsightsRepository:
 
     def get_report(self, run_id: str) -> InsightsReport | None:
         return self._reports.get(run_id)
+
+    def list_reports(self, limit: int = 200) -> list[InsightsReport]:
+        reports = sorted(self._reports.values(), key=lambda r: r.generated_at, reverse=True)
+        return reports[:limit]
 
 
 def create_repository(database_url: str) -> InsightsRepository:

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  Activity, AudioLines, BarChart3, Clock3, Database, FileText, GitCompareArrows,
+  Activity, AudioLines, BarChart3, Clock3, Database, DollarSign, FileText, GitCompareArrows,
   House, Menu, MessageCircle, Settings, Shield, SlidersHorizontal, Sparkles, Tag, TrendingUp, X,
 } from "lucide-react";
 
@@ -16,6 +16,7 @@ const groups = [
       [Sparkles, "Insights"],
       [BarChart3, "Evaluations"],
       [BarChart3, "Eval Monitoring"],
+      [DollarSign, "Cost"],
     ],
   },
   {
@@ -54,6 +55,7 @@ const destinations: Record<string, { section: string; href: string } | undefined
   "Insights": { section: "insights", href: "/insights" },
   "Eval Monitoring": { section: "evaluator-monitoring", href: "/evaluators/monitoring" },
   "Evaluations": { section: "evaluations", href: "/evaluations" },
+  "Cost": { section: "costs", href: "/costs" },
   "Safety Evaluation": { section: "safety", href: "/safety" },
   "Agent Settings": { section: "agent-config", href: "/config/agent" },
   "Evaluator Settings": { section: "evaluator-config", href: "/config/evaluator" },
@@ -66,7 +68,7 @@ const destinations: Record<string, { section: string; href: string } | undefined
   "Run History": { section: "runs", href: "/runs" },
 };
 
-export default function Sidebar({ section }: { section: "dashboard" | "sessions" | "traces" | "insights" | "evaluations" | "evaluator-monitoring" | "safety" | "agent-config" | "evaluator-config" | "safety-config" | "observability-config" | "config-history" | "datasets" | "annotations" | "experiments" | "runs" }) {
+export default function Sidebar({ section }: { section: "dashboard" | "sessions" | "traces" | "insights" | "evaluations" | "evaluator-monitoring" | "costs" | "safety" | "agent-config" | "evaluator-config" | "safety-config" | "observability-config" | "config-history" | "datasets" | "annotations" | "experiments" | "runs" }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (

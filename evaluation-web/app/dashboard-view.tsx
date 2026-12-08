@@ -2,12 +2,13 @@
 
 import Sidebar from "./sidebar";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarDays, House } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from "recharts";
+import type { MonthlyCostOverview } from "./costs/cost-calc";
 
 type Data = Awaited<ReturnType<typeof import("./dashboard-data").getDashboard>>;
 
@@ -27,19 +28,40 @@ function formatScoreDelta(current: number | null, previous: number | null): Delt
   return { text: `vs prior wk ${diff.toFixed(2)}`, tone: "negative" };
 }
 
-function formatCostDelta(current: number | null, previous: number | null): DeltaInfo {
-  if (current == null || previous == null) return { text: "vs prior wk N/A", tone: "neutral" };
+function formatMonthlyCostDelta(current: number, previous: number | null): DeltaInfo {
+  if (previous == null) return { text: "vs prior mo N/A", tone: "neutral" };
   const diff = Number((current - previous).toFixed(4));
-  if (diff >= 0) return { text: `vs prior wk +$${diff.toFixed(4)}`, tone: "positive" };
-  return { text: `vs prior wk -$${Math.abs(diff).toFixed(4)}`, tone: "negative" };
+  if (Math.abs(diff) < 0.00005) return { text: "vs prior mo $0.0000", tone: "neutral" };
+  if (diff > 0) return { text: `vs prior mo +$${diff.toFixed(4)}`, tone: "negative" };
+  return { text: `vs prior mo -$${Math.abs(diff).toFixed(4)}`, tone: "positive" };
 }
 
-export default function DashboardView({ data }: { data: Data }) {
+export default function DashboardView({ data, monthlyCost: initialMonthlyCost }: { data: Data; monthlyCost: MonthlyCostOverview }) {
   const dateKey = (value: string | number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date(value));
   const [from, setFrom] = useState(() => dateKey(data.start));
   const [to, setTo] = useState(() => dateKey(new Date(data.end).getTime() - 1));
   const [open, setOpen] = useState(false);
+  const [monthlyCost, setMonthlyCost] = useState<MonthlyCostOverview>(initialMonthlyCost);
   const invalidRange = !from || !to || from > to || (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) >= 366 * 86400000;
+
+  useEffect(() => {
+    setMonthlyCost(initialMonthlyCost);
+  }, [initialMonthlyCost]);
+
+  useEffect(() => {
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/costs", { cache: "no-store" });
+        if (res.ok) {
+          setMonthlyCost((await res.json()) as MonthlyCostOverview);
+        }
+      } catch {
+        // ignore transient refresh failure
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const metrics = [
     {
@@ -47,24 +69,28 @@ export default function DashboardView({ data }: { data: Data }) {
       value: data.connected ? String(data.count) : "N/A",
       detail: "Observed in selected range",
       delta: formatCountDelta(data.connected, data.count, data.previous.count),
+      href: undefined as string | undefined,
     },
     {
       label: "Avg Eval Score",
       value: data.average?.toFixed(2) ?? "N/A",
       detail: "DeepEval · conversation average",
       delta: formatScoreDelta(data.average, data.previous.average),
+      href: undefined as string | undefined,
     },
     {
       label: "Safety Pass Rate",
       value: "N/A",
       detail: "Independent suite · disconnected",
       delta: { text: "vs prior wk N/A", tone: "neutral" as const },
+      href: undefined as string | undefined,
     },
     {
-      label: "Estimated LLM Cost",
-      value: data.cost == null ? "N/A" : `$${data.cost.toFixed(4)}`,
-      detail: "Measured generation subtotal",
-      delta: formatCostDelta(data.cost, data.previous.cost),
+      label: `Monthly Total Cost (${monthlyCost.selectedMonth})`,
+      value: `$${monthlyCost.totalCost.toFixed(4)}`,
+      detail: `Voice + DeepEval + Insights · All-time $${monthlyCost.allTimeTotalCost.toFixed(4)}`,
+      delta: formatMonthlyCostDelta(monthlyCost.totalCost, monthlyCost.previousMonthTotalCost),
+      href: "/costs",
     },
   ];
 
@@ -119,9 +145,11 @@ export default function DashboardView({ data }: { data: Data }) {
           </div>
 
           <section className="metrics metrics-frameless" aria-label="Key Metrics">
-            {metrics.map(({ label, value, detail, delta }) => (
+            {metrics.map(({ label, value, detail, delta, href }) => (
               <article className="metric-plain" key={label}>
-                <h2>{label}</h2>
+                <h2>
+                  {href ? <Link href={href} style={{ color: "inherit", textDecoration: "none" }}>{label} →</Link> : label}
+                </h2>
                 <div className="metric-plain-row">
                   <div className="metric-value">{value}</div>
                   <span className={`metric-delta ${delta.tone}`}>{delta.text}</span>

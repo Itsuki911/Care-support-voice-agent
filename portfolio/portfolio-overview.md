@@ -3,7 +3,7 @@
 2026-11-30 の観測画面改善では、Langfuse に `totalCost` がなくても記録済み入力・出力コストから生成リクエストの小計を算出し、セッション ID の一致条件を厳格化しました。会話とスパンを開閉可能にし、評価をセッション単位で表示します。新しい会話には LiveKit の発言 ID と OpenTelemetry のトレース・親スパン ID を保存し、対応するアシスタント発言に生成トークン・コスト・所要時間を表示します。過去の会話や、複数発言が同じ処理を共有する場合は正確に分配できないため N/A とします。保存は既存の会話保存機能に依存します。
 
 > **対象範囲**: 本ドキュメントは `development plan/roadmap.md` および Git コミット履歴・各種設計資料に基づき、現時点で実装・検証済みの **Level 0 〜 Level 4** および **TEST-秘書モード（ローカル評価検証用）** の範囲をまとめています（未着手の **Level 3B の GCP 移行** は今後の展望としています）。  
-> **最終更新日**: 2026-12-06（基準コミット `cea1c37` と未コミットの UI/UX 改修を含む）
+> **最終更新日**: 2026-12-08（基準コミット `65b06e9` と月次統合コスト集計・Observability Cost 画面実装を含む）
 
 ---
 
@@ -104,6 +104,31 @@ Agent 設定は OpenRouter モデル、通常セッション用プロンプト�
   - グレーの説明文・注意書き（`.agent-panel-lead`, `.agent-field-help`, `.agent-callout-note`, `.agent-section-hint`, `.agent-apply-hint`, `.agent-side-caption` 等）をすべて削除。
   - `fronted-test/AGENTS.md`（Astryx CLI を `fronted-test` にセットアップして `docs principles` を確認）のセマンティックトークン原則に基づき、`settings.css` の青系ハードコード色と角丸をすべてサイト共通のオレンジ・セマンティックトークン（`var(--accent)`, `var(--accent-soft)`, `var(--accent-border)`, `var(--radius)` 等）および `accent-color: var(--accent)` へ統一。
   - 検証結果: `evaluation-web` `npm run typecheck` PASS、`npm run build` PASS。
+
+### 月次統合コスト集計・Observability Cost 画面追加（2026-12-08）
+
+- **3系統統合コスト集計 (`evaluation-web/app/costs/cost-calc.ts`, `cost-data.ts`, `app/api/costs/route.ts`)**:
+  - **Voice Agent**（Langfuse Cloud + ローカル `export/` を observation ID で重複排除統合し、実測コスト優先・未計測 GENERATION は `Test-LiveKit/prices.json` でトークン単価補完）、**DeepEval**（Langfuse Score `evaluation_cost_usd` + `pipeline_summary.json` を `evaluation_run_id` 単位で重複排除）、**Insights**（`GET /insights/costs`）のすべてを JST 月単位（`YYYY-MM`）および全期間累計で自動集計。
+- **Insights Engine コスト計測 (`insights-engine/insights_engine/`)**:
+  - `InsightsReport` に `input_tokens`, `output_tokens`, `cost_usd` を追加し、`workflow.py` の OpenRouter 呼び出しで `extra_body={"usage": {"include": True}}` からトークン・コストを記録。`GET /insights/costs` エンドポイントを追加。
+- **Dashboard & Observability Cost 画面 (`evaluation-web/app/dashboard-view.tsx`, `app/costs/`, `app/sidebar.tsx`)**:
+  - Dashboard の KPI カードを `Monthly Total Cost`（今月合計・前月比・全期間累計・`/costs` 導線）へ更新し、60秒ごとの自動更新に対応。
+  - サイドバーの `OBSERVABILITY` に `Cost` (`/costs`) を追加。月セレクター（過去月〜今月切替）、4 KPI カード、日別積み上げ棒グラフ、月別履歴棒グラフ（クリックで対象月へ遷移）、カテゴリ別・モデル別・月次履歴テーブルを統一オレンジテーマで実装。
+  - 検証結果: `insights-engine` pytest 8/8 PASS、`evaluation-web` ユニットテスト 10/10 PASS、`npm run build` 成功。
+
+### システム実装・評価基盤の不具合修正（2026-12-08）
+
+- **DeepEval パイプラインの偽陽性解消・メトリクス連携 (`Test-LiveKit/evaluations/post_session_pipeline.py`)**:
+  - `KNOWN_TOOL_NAMES` / `APPROVAL_REQUIRED_TOOLS` に `save_memory`・`list_calendar_events` を追加し、`type == "TOOL"` または `gen_ai.operation.name == "execute_tool"` を網羅的に収集することで失敗ツール・新規ツールの収集漏れを解消。
+  - `voice.e2e_latency`（`end_to_end`, `end_of_utterance`, `stt`）、`conversation_turn`（`tts_ttfb`）、`trace.totalCost` を `session_input.json` へ連携し、DeepEval レポートの `N/A` を解消。
+- **音声制御テレメトリ修正 (`Test-LiveKit/voice_telemetry.py`)**:
+  - `min_interruption_duration_s` 未満の短時間ユーザー発話や発話終了後のタイムアウト超過時に古い割り込み候補をクリアし、Agent 自然発話完了が誤って 17.6秒の割り込み停止として記録されるバグを修正。
+  - `on_false_interruption` の `paused_at` が空文字になる不具合を修正。
+- **セッション終了ライフサイクル・ブロッキング・ツール承認ログ改善 (`agent.py`, `session_monitor.py`, `calendar_tools.py`)**:
+  - `finalize()` で `session.aclose()` の失敗有無にかかわらず `monitor.finish()` を確実に実行し、`extraction_frequency != "disabled"` なら切断時にも `submit_conversation_to_memory("session_close")` を実行して終了処理・記憶抽出の欠落を防止。
+  - `agent.py` モジュール読み込み時に `ssl.get_default_verify_paths()` と `numpy.fft` を事前ウォームアップし、セッション開始時の `event_loop_blocked` を抑制。
+  - `session_monitor.py` で「承認失敗 (`denied/expired/cancelled`)」と「承認後の実行失敗 (`failed/result_unknown`)」を `approval.obtained` とステータスメッセージで明確に分離し、`calendar_tools.py` に失敗時の警告ログを追加。
+  - 検証結果: `Test-LiveKit` pytest 37/37 PASS。
 
 ### 全体構成図
 
@@ -267,6 +292,7 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 
 | 日付 | 主なコミット | 開発マイルストーン |
 | --- | --- | --- |
+| **2026-12-08** | 未コミット（基準 `65b06e9`） | Voice Agent・DeepEval・Insights の月次統合コスト集計・Observability Cost 画面実装、および DeepEval 抽出漏れ・音声割り込み計測バグ・終了フラッシュ欠落・イベントループブロッキングを修正 |
 | 2026-12-06 | 未コミット（基準 `1141e32`） | fronted-test に Astryx とエージェント向け CLI ガイドを導入。ビルド、6 テスト、CLI doctor を確認 |
 | **2026-11-30** | 未コミット（基準 `ea2f765`） | OpenRouter の評価 LLM 実測コストを実行 ID と共に記録し、評価詳細に重複を除いた合計を表示。未計測の評価を含む場合は N/A |
 | **2026-11-30** | 未コミット（基準 `ea2f765`） | 評価詳細の URL エンコード済み ID を復元する修正を追加。Langfuse 実データ6指標の値・判定を一覧と詳細で照合し、ブラウザー表示を確認 |

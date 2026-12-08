@@ -57,9 +57,22 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 try:
-    # Pre-import psycopg adapters at module load so entrypoint() does not block the event loop.
+    # Pre-import adapters and warm up SSL/FFT modules at import time so entrypoint()
+    # does not trigger event_loop_blocked warnings during live audio sessions.
     import psycopg.types.net  # noqa: F401
 except ImportError:
+    pass
+
+try:
+    import ssl as _ssl_prewarm
+
+    _ssl_prewarm.get_default_verify_paths()
+except Exception:
+    pass
+
+try:
+    import numpy.fft  # noqa: F401
+except Exception:
     pass
 
 
@@ -944,8 +957,14 @@ async def entrypoint(ctx: JobContext) -> None:
             approvals.close()
             try:
                 # The SDK ends its root span AFTER the close event.
-                await session.aclose()
-                monitor.finish(session, reason)
+                try:
+                    await session.aclose()
+                except Exception:
+                    logger.warning("session.aclose() raised during finalize", exc_info=True)
+                try:
+                    monitor.finish(session, reason)
+                except Exception:
+                    logger.warning("monitor.finish() raised during finalize", exc_info=True)
             finally:
                 saved_transcript_path: Path | None = None
                 if confirmed_turns and not os.getenv("PYTEST_CURRENT_TEST"):
@@ -999,8 +1018,8 @@ async def entrypoint(ctx: JobContext) -> None:
                         logger.warning("Failed to close RAG runtime cleanly", exc_info=True)
                 if memory_runtime is not None:
                     try:
-                        if extraction_frequency == "every_response":
-                            submit_conversation_to_memory("session_close")
+                        if extraction_frequency != "disabled":
+                            submit_conversation_to_memory("session_close", final=True)
                         await memory_runtime.close()
                     except Exception:
                         logger.warning("Failed to close memory runtime cleanly", exc_info=True)
