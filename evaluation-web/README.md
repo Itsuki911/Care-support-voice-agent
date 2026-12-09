@@ -1,6 +1,6 @@
 # Voice Agent Lab
 
-ダッシュボード、セッション、トレース、評価結果・評価モニタリングと Agent 設定は実データに接続しています。観測設定は Langfuse 接続状態を表示し、その他の画面は以下に記載する合成データによるモックです。
+ダッシュボード、セッション、トレース、評価結果・評価モニタリング、Dataset Studio と Agent 設定は実データに接続できます。観測設定は Langfuse 接続状態を表示し、その他の画面は以下に記載する合成データによるモックです。
 
 ## ローカル起動
 
@@ -30,6 +30,32 @@ npm run typecheck
 ```
 
 ダッシュボードの安全性テストは未接続です。サイドバーとクイックアクションは画面構成の確認用です。
+
+## Dataset Studio
+
+`/datasets` から音声・テキストの Draft を作成できます。Voice では合成音声または保存・評価の同意を得たテスト音声を使います。録音と単体ファイルは WAV に正規化します。PCM 16-bit WAV は元のサンプルレートとチャンネルを保持し、その他は FFmpeg で 16 kHz・モノラルの PCM 16-bit WAV に変換します。FFmpeg を PATH に追加するか、`DATASET_FFMPEG` に実行ファイルを指定します。
+
+1. Google Cloud の対象プロジェクトで Google Drive API を有効にします。Google Auth Platform の対象ユーザーと同意画面を構成し、デスクトップアプリ用 OAuth クライアントの JSON を `Test-LiveKit/.secrets/dataset-drive-client.json` に保存します。認可には保存先に子フォルダを追加できるアカウントを使用します。
+2. `Test-LiveKit/.env` と `evaluation-web/.env.local` に同じランダムな `DATASET_STUDIO_TOKEN` を設定します。バックエンドは既存の `DATABASE_URL` を使います。`DATASET_DATABASE_URL` で切り替える場合は、マイグレーション実行時の `DATABASE_URL` にもその接続先を指定します。
+3. リポジトリルートから以下を実行し、別のターミナルで評価サイトを起動します。
+
+```powershell
+uv --directory Test-LiveKit run alembic upgrade head
+uv --directory Test-LiveKit run python dataset_drive_auth.py
+uv --directory Test-LiveKit run uvicorn evaluations.dataset_api:app --host 127.0.0.1 --port 8011
+```
+
+Windows で API をログオン時に自動起動する場合は、ユーザーのタスクスケジューラで作業ディレクトリを `Test-LiveKit` に設定し、`.venv/Scripts/python.exe -m uvicorn evaluations.dataset_api:app --host 127.0.0.1 --port 8011` を実行します。タスクの「失敗した場合の再起動」を使う構成では、手動起動コマンドとの同時実行は不要です。
+
+Drive 認可時に発行される更新トークンを保存するため、通常はアクセストークンの期限が来ても再ログインは不要です。外部アプリが「テスト中」の場合、Drive の更新トークンは7日間で期限切れになります。継続利用の際は OAuth アプリを「本番環境」に切り替えるか、組織内限定で使える場合は「内部」を選択し、切り替え後に `dataset_drive_auth.py` を実行して再認可します。権限を取り消した場合やトークン失効時は同じコマンドで再認可してください。[Google OAuth 2.0 のトークン有効期限](https://developers.google.com/identity/protocols/oauth2#expiration)
+
+既定の[保存先フォルダ](https://drive.google.com/drive/folders/1zjnGGSarzoBEHeFPaJZrHvZkTzAEgsG1) 配下にアプリ専用の `Voice-Agent-Datasets` を作ります。子フォルダへの継承アクセスを無効にし、一般公開またはドメイン共有のアクセスが見つかった場合はデータの保存を中止します。事前に作成された親フォルダを扱うため、この OAuth クライアントは Drive の `drive` スコープを使用します。OAuth トークンは `Test-LiveKit/.secrets/dataset-drive-token.json` に保存されます。保存先の切り替えには `DATASET_DRIVE_PARENT_ID` を使います。バックエンドの接続変更時は評価サイト側に `DATASET_STUDIO_API_URL` を設定します。
+
+Builder は一つの会話に複数 Turn を登録できます。Importer は UTF-8 の JSON（配列または `{"rows":[…]}`）、JSONL、CSV、Parquet を受け付けます。1行を1Turnとして扱い、複数ターンを取り込む場合は Conversation ID と 0 または 1 起点の Turn Index を指定します。音声参照はアップロードしたファイル名に完全一致させます。Parquet 内の音声バイナリも使えます。アップロードは1リクエスト32 MiB、音声1件8 MiB・60秒、公開版は500 Turn・音声合計30分・64 MiBまでです。公開すると Parquet・WAV・manifest を Drive に保存し、以前の公開版は Archived になります。
+
+`/evaluations/execute` で設定を承認し、費用と実行上限を確認してから第2承認を行います。Text の Fixture は無償です。有料実行を利用する場合は、バックエンドに `DATASET_OPENAI_API_KEY` と `DATASET_RATES_FILE` を設定します。料金表は `currency` に `USD`、`as_of` に確認日時（ISO 8601・オフセット付き）、`models` にモデル別の実単価を設定します。Agent / Evaluator LLM の `input` と `output` は1トークン当たり、`whisper-1` の `second` は1秒当たり、`tts-1` の `character` は1文字当たりです。該当する単価が空欄の間は実行できません。
+
+Care Support 評価用プロファイルは固定したシステムプロンプト、音声認識、会話履歴、模擬ツール `lookup_facility` を使用します。Agent の Gmail・Calendar・RAG・Memory への接続や LiveKit のリアルタイム制御はこの評価経路の対象外です。並列数は1〜5（既定2）で、失敗した有料呼び出しは自動再試行せず未確定として記録します。TTS は合成処理を実行し、費用を計測します。結果と費用は実行 ID で Evaluations・Cost から確認できます。Langfuse が設定されていれば同じ実行から Trace を参照できます。
 
 ## セッション・トレース詳細
 

@@ -7,6 +7,7 @@ import {
   Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import type { MonthlyCostOverview } from "./cost-calc";
+import StudioRuns from "../evaluations/studio-runs";
 
 function fmtUsd(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "N/A";
@@ -188,6 +189,7 @@ export default function CostView({ initialData }: { initialData: MonthlyCostOver
           </div>
         </div>
 
+        <StudioRuns month={data.selectedMonth} costs />
         <section className="metrics metrics-frameless" aria-label="Monthly Cost KPIs">
           <article className="metric-plain">
             <h2>Monthly Total Cost</h2>

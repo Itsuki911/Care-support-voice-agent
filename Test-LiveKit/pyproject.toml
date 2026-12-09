@@ -25,6 +25,8 @@ dependencies = [
     "mem0ai==2.2.1",
     "psycopg-pool>=3.2,<4",
     "ollama>=0.4,<1",
+    "pyarrow>=18,<25",
+    "python-multipart>=0.0.20,<1",
 ]
 
 [dependency-groups]

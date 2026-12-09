@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Sidebar from "../sidebar";
+import StudioRuns from "./studio-runs";
 import ConditionFilterBar, { type ConditionSpec } from "../components/condition-filter-bar";
 import { paginate, Pages } from "../pagination";
 import { avg, jst, scoreTrace, selectedRange } from "../real-data";
@@ -85,9 +86,11 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
         <header>
           <div>
             <h1>Evaluations</h1>
+            <Link href="/evaluations/execute">Run Evaluation →</Link>
           </div>
         </header>
         <div className="content">
+          <StudioRuns />
           <section className="filter-toolbar" aria-label="Search filters">
             <ConditionFilterBar
               actionPath="/evaluations"
