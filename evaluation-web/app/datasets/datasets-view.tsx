@@ -52,7 +52,7 @@ export default function DatasetsView() {
         language: form.get("language"),
         consent: form.get("consent") === "on",
       });
-      window.location.assign(versionLink(id) + (mode === "import" ? "?import=1" : ""));
+      window.location.assign(versionLink(id) + (mode === "import" ? "?import=1" : "?builder=1"));
     } catch (err) {
       setError(errorText(err));
       setBusy(false);

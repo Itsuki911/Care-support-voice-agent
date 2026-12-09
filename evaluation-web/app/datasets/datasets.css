@@ -374,19 +374,143 @@
   font-size: 13px;
 }
 
-/* Recorder */
+/* Record Sample Studio Deck */
 .studio-recorder {
-  margin-top: var(--spacing-3);
-  padding: var(--spacing-3);
-  border: 1px solid var(--border);
+  margin-top: var(--spacing-2);
+  margin-bottom: var(--spacing-3);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.studio-recorder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
   background: var(--surface-subtle);
 }
 
-.studio-recorder-time {
-  font-size: 12.5px;
-  font-weight: 600;
+.studio-recorder-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.studio-recorder-body {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 18px 16px 14px;
+}
+
+.studio-recorder-timer {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
+  color: var(--text);
+  line-height: 1;
+}
+
+.studio-recorder-timer.recording {
+  color: var(--accent);
+}
+
+.studio-recorder-wave {
+  width: 100%;
+  max-width: 520px;
+  height: 64px;
+  border: 0 !important;
+  background: transparent !important;
+  margin-top: 0 !important;
+}
+
+.studio-recorder-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.studio-transport-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.studio-transport-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+}
+
+.studio-transport-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.studio-transport-btn.record-main {
+  width: 48px;
+  height: 48px;
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.studio-transport-btn.record-main:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.studio-transport-btn.record-main.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(234, 88, 12, 0.22);
+}
+
+.studio-recorder-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.studio-recorder-upload {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--accent-hover) !important;
+  cursor: pointer;
+}
+
+.studio-recorder-upload input[type="file"] {
+  font-size: 12px;
+  max-width: 220px;
+}
+
+.studio-turn-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-top: 2px;
 }
 
 .studio audio,

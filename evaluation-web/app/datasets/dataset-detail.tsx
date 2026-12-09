@@ -37,7 +37,15 @@ function validationBadgeClass(status?: string | null): string {
   return "studio-badge";
 }
 
-export default function DatasetDetail({ id, importing }: { id: string; importing: boolean }) {
+export default function DatasetDetail({
+  id,
+  importing,
+  autoInitTurn = false,
+}: {
+  id: string;
+  importing: boolean;
+  autoInitTurn?: boolean;
+}) {
   const [detail, setDetail] = useState<Detail>();
   const [rows, setRows] = useState<EditableTurn[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -53,7 +61,20 @@ export default function DatasetDetail({ id, importing }: { id: string; importing
       .then((value) => {
         if (active) {
           setDetail(value);
-          setRows(withUiIds(value.rows));
+          if (autoInitTurn && value.state === "Draft" && value.rows.length === 0) {
+            setRows([
+              {
+                uiId: crypto.randomUUID(),
+                conversation_id: crypto.randomUUID(),
+                turn_id: crypto.randomUUID(),
+                turn_index: 0,
+                language: value.language || "ja",
+                reference_text: "",
+              },
+            ]);
+          } else {
+            setRows(withUiIds(value.rows));
+          }
         }
       })
       .catch((err) => {
@@ -62,7 +83,7 @@ export default function DatasetDetail({ id, importing }: { id: string; importing
     return () => {
       active = false;
     };
-  }, [path]);
+  }, [path, autoInitTurn]);
 
   async function action(callback: () => Promise<void>) {
     setBusy(true);
@@ -345,10 +366,52 @@ export default function DatasetDetail({ id, importing }: { id: string; importing
 
             {indices.map((index) => {
               const row = rows[index];
+              const audioUrl = row.audio_id
+                ? `/api/studio/${path}/audio/${encodeURIComponent(row.audio_id)}`
+                : undefined;
               return (
                 <fieldset className="studio-turn" key={row.uiId} disabled={busy}>
                   <legend>Turn {Number.isInteger(row.turn_index) ? row.turn_index : index} · Row {index + 1}</legend>
+
+                  {detail.category === "Voice" && editable && (
+                    <Recorder
+                      disabled={busy}
+                      audioSrc={audioUrl}
+                      upload={async (file) => {
+                        const body = new FormData();
+                        body.append("audio", file);
+                        const audio = await studio<{ audio_id: string }>(`${path}/audio`, body);
+                        change((previous) =>
+                          previous.map((item) =>
+                            item.uiId === row.uiId
+                              ? { ...item, audio_id: audio.audio_id, unresolved_audio: undefined }
+                              : item,
+                          ),
+                        );
+                      }}
+                    />
+                  )}
+                  {detail.category === "Voice" && !editable && audioUrl && (
+                    <audio controls preload="none" src={audioUrl} style={{ width: "100%", marginBottom: 12 }} />
+                  )}
+                  {row.unresolved_audio && !row.audio_id && (
+                    <p className="studio-error">Unresolved audio reference: {row.unresolved_audio}</p>
+                  )}
+
                   <div className="studio-fields">
+                    <label style={{ gridColumn: "1 / -1" }}>
+                      Reference Text (Exact Spoken Transcript)
+                      <span className="studio-turn-hint">
+                        Enter the exact text spoken in the recording above (or write a script first and read it aloud).
+                      </span>
+                      <textarea
+                        value={text(row.reference_text)}
+                        readOnly={!editable}
+                        maxLength={3000}
+                        placeholder="Type the exact words spoken in the recorded audio..."
+                        onChange={(e) => patch(index, { reference_text: e.target.value })}
+                      />
+                    </label>
                     <label>
                       Turn Index
                       <input
@@ -377,15 +440,6 @@ export default function DatasetDetail({ id, importing }: { id: string; importing
                         maxLength={40}
                         readOnly={!editable}
                         onChange={(e) => patch(index, { language: e.target.value })}
-                      />
-                    </label>
-                    <label style={{ gridColumn: "1 / -1" }}>
-                      Reference Text (Transcript / Prompt Script)
-                      <textarea
-                        value={text(row.reference_text)}
-                        readOnly={!editable}
-                        maxLength={3000}
-                        onChange={(e) => patch(index, { reference_text: e.target.value })}
                       />
                     </label>
                     {detail.purpose !== "stt" && (
@@ -460,42 +514,16 @@ export default function DatasetDetail({ id, importing }: { id: string; importing
                     </div>
                   </details>
 
-                  {row.audio_id && (
-                    <audio controls preload="none" src={`/api/studio/${path}/audio/${encodeURIComponent(row.audio_id)}`} />
-                  )}
-                  {row.unresolved_audio && !row.audio_id && (
-                    <p className="studio-error">Unresolved audio reference: {row.unresolved_audio}</p>
-                  )}
-
                   {editable && (
-                    <>
-                      {detail.category === "Voice" && (
-                        <Recorder
-                          disabled={busy}
-                          upload={async (file) => {
-                            const body = new FormData();
-                            body.append("audio", file);
-                            const audio = await studio<{ audio_id: string }>(`${path}/audio`, body);
-                            change((previous) =>
-                              previous.map((item) =>
-                                item.uiId === row.uiId
-                                  ? { ...item, audio_id: audio.audio_id, unresolved_audio: undefined }
-                                  : item,
-                              ),
-                            );
-                          }}
-                        />
-                      )}
-                      <div className="studio-actions">
-                        <button
-                          type="button"
-                          className="studio-btn danger sm"
-                          onClick={() => change((previous) => previous.filter((_, rowIndex) => rowIndex !== index))}
-                        >
-                          <Trash2 size={13} /> Delete Turn
-                        </button>
-                      </div>
-                    </>
+                    <div className="studio-actions">
+                      <button
+                        type="button"
+                        className="studio-btn danger sm"
+                        onClick={() => change((previous) => previous.filter((_, rowIndex) => rowIndex !== index))}
+                      >
+                        <Trash2 size={13} /> Delete Turn
+                      </button>
+                    </div>
                   )}
                 </fieldset>
               );

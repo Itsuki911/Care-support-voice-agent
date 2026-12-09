@@ -12,10 +12,12 @@ export default async function DatasetPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ import?: string }>;
+  searchParams: Promise<{ import?: string; builder?: string }>;
 }) {
   const { id } = await params;
-  const importing = (await searchParams).import === "1";
+  const query = await searchParams;
+  const importing = query.import === "1";
+  const builder = query.builder === "1";
   return (
     <div className="shell">
       <Sidebar section="datasets" />
@@ -29,7 +31,7 @@ export default async function DatasetPage({
             </div>
           </div>
         </header>
-        <DatasetDetail id={id} importing={importing} />
+        <DatasetDetail id={id} importing={importing} autoInitTurn={builder} />
       </main>
     </div>
   );

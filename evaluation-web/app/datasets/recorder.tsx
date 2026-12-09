@@ -1,188 +1,372 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square } from "lucide-react";
+import { Mic, Pause, Play, RotateCcw, Square } from "lucide-react";
 import { errorText } from "./studio-api";
+
+const BAR_COUNT = 48;
+
+function formatTimer(ms: number): string {
+  const safe = Math.max(0, ms);
+  const totalSec = Math.floor(safe / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  const centis = Math.floor((safe % 1000) / 10);
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(centis).padStart(2, "0")}`;
+}
+
+function drawBars(canvas: HTMLCanvasElement | null, levels: number[], color: string) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const { width, height } = canvas;
+  ctx.clearRect(0, 0, width, height);
+  const gap = 4;
+  const barWidth = Math.max(2, (width - gap * (levels.length - 1)) / levels.length);
+  const centerY = height / 2;
+  ctx.fillStyle = color;
+
+  for (let i = 0; i < levels.length; i++) {
+    const amp = Math.max(0.06, Math.min(1, levels[i]));
+    const barHeight = Math.max(3, amp * (height - 8));
+    const x = i * (barWidth + gap);
+    const y = centerY - barHeight / 2;
+    ctx.fillRect(x, y, barWidth, barHeight);
+  }
+}
 
 export default function Recorder({
   upload,
+  audioSrc,
   disabled,
 }: {
   upload: (file: File) => Promise<void>;
+  audioSrc?: string;
   disabled: boolean;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const session = useRef<{ stop: (save: boolean) => void } | null>(null);
-  const alive = useRef(true);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const audioElRef = useRef<HTMLAudioElement>(null);
+  const sessionRef = useRef<{ stop: (save: boolean) => void } | null>(null);
+  const aliveRef = useRef(true);
+  const barsRef = useRef<number[]>(Array(BAR_COUNT).fill(0.08));
+
   const [status, setStatus] = useState<"idle" | "preparing" | "recording" | "saving">("idle");
-  const [elapsed, setElapsed] = useState(0);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [localUrl, setLocalUrl] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
   const [error, setError] = useState("");
 
+  const playbackUrl = localUrl || audioSrc || undefined;
+
   useEffect(() => {
-    alive.current = true;
+    aliveRef.current = true;
+    const accent = canvasRef.current
+      ? getComputedStyle(canvasRef.current).getPropertyValue("--accent").trim() || "#ea580c"
+      : "#ea580c";
+    drawBars(canvasRef.current, barsRef.current, accent);
     return () => {
-      alive.current = false;
-      session.current?.stop(false);
+      aliveRef.current = false;
+      sessionRef.current?.stop(false);
     };
   }, []);
 
-  async function start() {
+  useEffect(() => {
+    return () => {
+      if (localUrl) URL.revokeObjectURL(localUrl);
+    };
+  }, [localUrl]);
+
+  async function startRecording() {
+    if (disabled || status !== "idle") return;
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      setPlaying(false);
+    }
     setError("");
     setStatus("preparing");
     let stream: MediaStream | undefined;
-    let audio: AudioContext | undefined;
+    let audioCtx: AudioContext | undefined;
+
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!alive.current) {
+      if (!aliveRef.current) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
+
       const recorder = new MediaRecorder(stream);
-      audio = new AudioContext();
-      const analyser = audio.createAnalyser();
-      audio.createMediaStreamSource(stream).connect(analyser);
+      audioCtx = new AudioContext();
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      audioCtx.createMediaStreamSource(stream).connect(analyser);
       const samples = new Uint8Array(analyser.fftSize);
       const chunks: Blob[] = [];
       const started = performance.now();
       let frame = 0;
-      let waveformColor: string | undefined;
       let save = true;
       const activeStream = stream;
-      const activeAudio = audio;
+      const activeAudio = audioCtx;
+      barsRef.current = Array(BAR_COUNT).fill(0.08);
 
-      function close() {
+      function cleanup() {
         cancelAnimationFrame(frame);
         activeStream.getTracks().forEach((track) => track.stop());
         void activeAudio.close();
-        session.current = null;
+        sessionRef.current = null;
       }
 
       recorder.ondataavailable = (event) => {
         if (event.data.size) chunks.push(event.data);
       };
+
       recorder.onerror = () => {
         save = false;
         if (recorder.state !== "inactive") recorder.stop();
-        if (alive.current) setError("Could not complete audio recording.");
+        if (aliveRef.current) setError("Could not complete audio recording.");
       };
+
       recorder.onstop = async () => {
-        close();
-        if (!alive.current) return;
-        if (save) {
+        cleanup();
+        if (!aliveRef.current) return;
+        if (save && chunks.length > 0) {
+          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          const preview = URL.createObjectURL(blob);
+          setLocalUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return preview;
+          });
           setStatus("saving");
           try {
-            await upload(new File(chunks, "recording", { type: recorder.mimeType }));
+            await upload(new File([blob], "recording.webm", { type: blob.type }));
           } catch (err) {
-            if (alive.current) setError(errorText(err));
+            if (aliveRef.current) setError(errorText(err));
           }
         }
-        if (alive.current) setStatus("idle");
+        if (aliveRef.current) setStatus("idle");
       };
-      session.current = {
-        stop(store) {
-          save = store;
+
+      sessionRef.current = {
+        stop(shouldSave) {
+          save = shouldSave;
           if (recorder.state !== "inactive") recorder.stop();
           cancelAnimationFrame(frame);
           activeStream.getTracks().forEach((track) => track.stop());
         },
       };
 
-      function draw() {
-        const duration = Math.floor((performance.now() - started) / 1000);
-        setElapsed(duration);
-        if (duration >= 59) {
-          session.current?.stop(true);
+      const accentColor = canvasRef.current
+        ? getComputedStyle(canvasRef.current).getPropertyValue("--accent").trim() || "#ea580c"
+        : "#ea580c";
+
+      function tick() {
+        const ms = performance.now() - started;
+        setElapsedMs(ms);
+        if (ms >= 59_000) {
+          sessionRef.current?.stop(true);
           return;
         }
-        const element = canvas.current;
-        const context = element?.getContext("2d");
-        if (element && context) {
-          analyser.getByteTimeDomainData(samples);
-          context.clearRect(0, 0, element.width, element.height);
-          waveformColor ||= getComputedStyle(element).getPropertyValue("--accent").trim() || "#ea580c";
-          context.strokeStyle = waveformColor;
-          context.beginPath();
-          for (let index = 0; index < samples.length; index++) {
-            const x = (index / (samples.length - 1)) * element.width;
-            const y = (samples[index] / 256) * element.height;
-            if (index === 0) context.moveTo(x, y);
-            else context.lineTo(x, y);
-          }
-          context.stroke();
+        analyser.getByteTimeDomainData(samples);
+        let peak = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const v = Math.abs(samples[i] - 128) / 128;
+          if (v > peak) peak = v;
         }
-        frame = requestAnimationFrame(draw);
+        const nextBars = barsRef.current.slice(1);
+        nextBars.push(Math.min(1, peak * 2.4));
+        barsRef.current = nextBars;
+        drawBars(canvasRef.current, nextBars, accentColor);
+        frame = requestAnimationFrame(tick);
       }
 
-      await audio.resume();
-      if (!alive.current) {
-        close();
+      await audioCtx.resume();
+      if (!aliveRef.current) {
+        cleanup();
         return;
       }
       recorder.start(200);
       setStatus("recording");
-      setElapsed(0);
-      frame = requestAnimationFrame(draw);
+      setElapsedMs(0);
+      frame = requestAnimationFrame(tick);
     } catch (err) {
       stream?.getTracks().forEach((track) => track.stop());
-      if (audio?.state !== "closed") void audio?.close();
-      session.current = null;
-      if (alive.current) {
+      if (audioCtx?.state !== "closed") void audioCtx?.close();
+      sessionRef.current = null;
+      if (aliveRef.current) {
         setError(`Recording failed: ${errorText(err)}`);
         setStatus("idle");
       }
     }
   }
 
+  function handleStop() {
+    sessionRef.current?.stop(true);
+  }
+
+  function handleReset() {
+    if (status === "recording") {
+      sessionRef.current?.stop(false);
+    }
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current.currentTime = 0;
+    }
+    setPlaying(false);
+    setElapsedMs(0);
+    setError("");
+    barsRef.current = Array(BAR_COUNT).fill(0.08);
+    const accent = canvasRef.current
+      ? getComputedStyle(canvasRef.current).getPropertyValue("--accent").trim() || "#ea580c"
+      : "#ea580c";
+    drawBars(canvasRef.current, barsRef.current, accent);
+  }
+
+  function togglePlayback() {
+    const el = audioElRef.current;
+    if (!el || !playbackUrl) return;
+    if (playing) {
+      el.pause();
+      setPlaying(false);
+    } else {
+      void el.play().then(
+        () => setPlaying(true),
+        (err) => setError(`Playback failed: ${errorText(err)}`),
+      );
+    }
+  }
+
   return (
     <div className="studio-recorder">
-      <div className="studio-actions" style={{ marginTop: 0 }}>
-        {status === "recording" ? (
-          <button type="button" className="studio-btn danger sm" onClick={() => session.current?.stop(true)}>
-            <Square size={13} /> Stop Recording
-          </button>
-        ) : (
+      <div className="studio-recorder-head">
+        <span className="studio-recorder-title">Record Sample</span>
+        <span className="studio-badge">
+          {status === "recording"
+            ? "Recording"
+            : status === "saving"
+              ? "Converting to WAV..."
+              : status === "preparing"
+                ? "Preparing Mic..."
+                : playbackUrl
+                  ? "Audio Ready"
+                  : "Ready"}
+        </span>
+      </div>
+
+      <div className="studio-recorder-body">
+        <div
+          className={`studio-recorder-timer ${status === "recording" ? "recording" : ""}`}
+          aria-label="Recording duration"
+        >
+          {formatTimer(elapsedMs)}
+        </div>
+
+        <canvas
+          ref={canvasRef}
+          width={520}
+          height={64}
+          className="studio-recorder-wave"
+          aria-label="Recording waveform"
+        />
+
+        <div className="studio-recorder-controls" role="group" aria-label="Recording controls">
           <button
             type="button"
-            className="studio-btn accent-outline sm"
-            disabled={disabled || status !== "idle"}
-            onClick={start}
+            className="studio-transport-btn"
+            title="Reset / Re-record"
+            aria-label="Reset / Re-record"
+            disabled={disabled || status === "saving" || status === "preparing"}
+            onClick={handleReset}
           >
-            <Mic size={13} />
-            {status === "saving" ? "Converting..." : status === "preparing" ? "Preparing..." : "Record / Re-record"}
+            <RotateCcw size={16} />
           </button>
-        )}
-        <span className="studio-recorder-time" aria-label="Recording duration">
-          {elapsed}s
-        </span>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-          <span>Upload Audio</span>
-          <input
-            type="file"
-            accept="audio/*,.webm,.mp4"
+
+          <button
+            type="button"
+            className={`studio-transport-btn record-main ${status === "recording" ? "active" : ""}`}
+            title={status === "recording" ? "Recording..." : "Start Recording"}
+            aria-label="Start Recording"
             disabled={disabled || status !== "idle"}
-            onChange={async (e) => {
-              const input = e.currentTarget;
-              const file = input.files?.[0];
-              input.value = "";
-              if (!file) return;
-              setStatus("saving");
-              setError("");
-              try {
-                await upload(file);
-              } catch (err) {
-                setError(errorText(err));
-              } finally {
-                setStatus("idle");
+            onClick={startRecording}
+          >
+            <Mic size={20} />
+          </button>
+
+          <button
+            type="button"
+            className="studio-transport-btn"
+            title="Stop Recording"
+            aria-label="Stop Recording"
+            disabled={status !== "recording"}
+            onClick={handleStop}
+          >
+            <Square size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="studio-transport-btn"
+            title={playing ? "Pause" : "Play Recorded Audio"}
+            aria-label={playing ? "Pause" : "Play Recorded Audio"}
+            disabled={!playbackUrl || status === "recording" || status === "saving"}
+            onClick={togglePlayback}
+          >
+            {playing ? <Pause size={16} /> : <Play size={16} />}
+          </button>
+        </div>
+
+        {playbackUrl && (
+          <audio
+            ref={audioElRef}
+            src={playbackUrl}
+            preload="metadata"
+            onEnded={() => setPlaying(false)}
+            onLoadedMetadata={(e) => {
+              const dur = e.currentTarget.duration;
+              if (Number.isFinite(dur) && dur > 0 && elapsedMs === 0) {
+                setElapsedMs(dur * 1000);
               }
             }}
+            style={{ width: "100%", maxWidth: 520 }}
+            controls
           />
-        </label>
+        )}
+
+        <div className="studio-recorder-foot">
+          <span>WAV / 16-bit PCM / Mono (auto-converted on upload)</span>
+          <label className="studio-recorder-upload">
+            <span>Or upload audio:</span>
+            <input
+              type="file"
+              accept="audio/*,.webm,.mp4,.wav"
+              disabled={disabled || status !== "idle"}
+              onChange={async (e) => {
+                const input = e.currentTarget;
+                const file = input.files?.[0];
+                input.value = "";
+                if (!file) return;
+                const preview = URL.createObjectURL(file);
+                setLocalUrl((prev) => {
+                  if (prev) URL.revokeObjectURL(prev);
+                  return preview;
+                });
+                setStatus("saving");
+                setError("");
+                try {
+                  await upload(file);
+                } catch (err) {
+                  setError(errorText(err));
+                } finally {
+                  setStatus("idle");
+                }
+              }}
+            />
+          </label>
+        </div>
       </div>
-      {status === "recording" && <canvas ref={canvas} width={480} height={44} aria-label="Recording waveform" />}
+
       {error && (
-        <p role="alert" className="studio-error" style={{ marginTop: 8 }}>
+        <div role="alert" className="studio-banner error" style={{ borderLeft: 0, borderRight: 0, borderBottom: 0 }}>
           {error}
-        </p>
+        </div>
       )}
     </div>
   );
