@@ -552,16 +552,28 @@ def evaluate_full_conversation(
             threshold=threshold,
             async_mode=False,
         )
-        metric.measure(conv_case)
-        results.append(
-            MetricResult(
-                name=display_name,
-                langfuse_name=lf_name,
-                score=float(metric.score) if metric.score is not None else 0.0,
-                passed=bool(metric.is_successful()),
-                reason=str(metric.reason or ""),
+        try:
+            metric.measure(conv_case)
+            results.append(
+                MetricResult(
+                    name=display_name,
+                    langfuse_name=lf_name,
+                    score=float(metric.score) if metric.score is not None else 0.0,
+                    passed=bool(metric.is_successful()),
+                    reason=str(metric.reason or ""),
+                )
             )
-        )
+        except Exception as exc:
+            results.append(
+                MetricResult(
+                    name=display_name,
+                    langfuse_name=lf_name,
+                    score=None,
+                    passed=None,
+                    reason=f"評価実行エラー（SKIPPED）: {type(exc).__name__}: {exc}",
+                    skipped=True,
+                )
+            )
     return results
 
 

@@ -345,8 +345,20 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 - **評価の公平性・忠実性強化**: `EVAL_JUDGE_MODEL=qwen/qwen3.8-flash` で採点 Judge を固定化。`agent.py` が `function_tools_executed` の実行結果をローカル限定（Git 除外）で保存し DeepEval の `context` へ渡すことで Web 検索・Memory・RAG 回答の根拠検証を可能化。自由会話での `tools.expected` 未定義時は `N/A` とし、Web 検索遅延は承認待ちを除いた `web_search.tavily` 実時間で集計。
 - **コスト計測と UX 改善**: `prices.json` / `trace_export.py` のキャッシュトークンフォールバック対応に加え、会話終了後の記憶保存ワーカー完了時に `memory_saved` イベントをブラウザへ通知し、画面上に保存完了（新規・更新・削除件数）を表示。
 - **判明した次フェーズの課題**:
-  1. 音声セッションでは TTS（`fishaudio/s2.1-pro`、平均 `1.91〜1.97 s` / 最大 `5.02 s`）も LLM と並ぶ遅延要因のため、低遅延 TTS の比較検証が必要。
+  1. 音声セッションでは TTS（`fishaudio/s2.1-pro`、平均 `1.91〜1.97 s` / 最大 `5.02 s`、2026-12-06 実測では平均 `7.26 s` / 最大 `30.62 s`）も LLM と並ぶ遅延要因のため、低遅延 TTS の比較検証が必要。
   2. セッション開始時にプロンプトへ自動注入した直近記憶（`memory.prompt_injection`）もローカルの `tool_results` / `injected_memories` として評価器へ渡すことで、DeepEval の根拠照合精度をさらに向上可能。
+
+### サイクル 5: 2026-12-06 セッションエクスポート解析と再発防止修正
+
+最新セッションのエクスポート JSON を過去コミット（`d7f8293` / `1141e32`）の修正状況と突き合わせて調査した結果、既存修正の抜け漏れと運用不具合を特定し、回帰テスト付きで修正しました。
+
+| 確認した事象 | 過去修正との差分・根本原因 | 実施した修正と再発防止 |
+| --- | --- | --- |
+| エクスポート JSON の `totalCost = 0.0` | `d7f8293` で `cost_details` 送信済み・評価 UI も補完済みだったが、`export_langfuse_session.py` / `export_langfuse_trace.py` / `post_session_pipeline.py` の `_observation_cost()` が `totalCost` のみ参照していた | `_observation_cost()` に `costDetails`（キャッシュ作成・読込含む）および `inputCost+outputCost` フォールバックを追加し、重複計上しない回帰テストを追加 |
+| 親欠損スパン 66/288 件（`agent_session` 欠落） | `d7f8293` / `1141e32` の OTel 側修正は維持されていたが、`post_session_pipeline.py` が Langfuse の初回観測検知直後（終了 2 秒後）に即エクスポートし、最終フラッシュの `agent_session` 未反映のまま保存していた | `_has_incomplete_root()` で `agent_session` 未反映＋親欠損を検知した場合は完了まで再取得リトライするよう修正（モック・正常時は追加待機なし） |
+| DeepEval 自動評価の未完了（`scores = 0`） | `.env` の `EVAL_JUDGR_MODEL` タイポ、Windows バックグラウンド起動時の UTF-8 未指定による `cp1252` `UnicodeEncodeError`、`logging.basicConfig` 未設定、単一指標失敗時の全体中断 | `.env` を `EVAL_JUDGE_MODEL` に修正、`spawn_post_session_pipeline` に `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8` / `DEEPEVAL_TELEMETRY_OPT_OUT=YES` を付与、`main()` の UTF-8 再設定＋ログ出力化、および指標単位の例外隔離を追加 |
+| ツールエラーが `Tool approval failed` と誤表記 | 実際は承認後の Gmail OAuth 未設定エラーだったが、`session_monitor.py` が `failed` / `result_unknown` にも `Tool approval ...` を設定していた | 承認段階の失敗（`expired` / `cancelled`）と実行段階の失敗（`failed` / `result_unknown`）で `Tool approval` / `Tool execution` を明確に分離 |
+| 終了時の記憶抽出スパン未記録 | `test_memory_tools.py` の意図通り、終了ボタンを押さない切断では抽出しない設計（終了ボタン経由の 19:16 セッションでは全 5 スパン記録を確認） | 既存設計・テスト契約を維持（誤変更を防止） |
 
 ---
 

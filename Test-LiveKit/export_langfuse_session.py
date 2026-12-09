@@ -69,11 +69,37 @@ def _default_get_json(
 
 
 def _observation_cost(obs: dict[str, Any]) -> float:
+    fallback_zero: float | None = None
     for key in ("totalCost", "calculatedTotalCost"):
         val = obs.get(key)
-        if isinstance(val, (int, float)):
-            return float(val)
-    return 0.0
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            num = float(val)
+            if num > 0:
+                return num
+            fallback_zero = num
+
+    cost_details = obs.get("costDetails")
+    if isinstance(cost_details, dict):
+        total_val = cost_details.get("total")
+        if isinstance(total_val, (int, float)) and not isinstance(total_val, bool) and float(total_val) > 0:
+            return float(total_val)
+        parts = [
+            float(v)
+            for k, v in cost_details.items()
+            if k != "total" and isinstance(v, (int, float)) and not isinstance(v, bool) and float(v) >= 0
+        ]
+        if parts:
+            return sum(parts)
+
+    io_parts = [
+        float(obs[k])
+        for k in ("inputCost", "outputCost")
+        if isinstance(obs.get(k), (int, float)) and not isinstance(obs.get(k), bool) and float(obs[k]) >= 0
+    ]
+    if io_parts:
+        return sum(io_parts)
+
+    return fallback_zero if fallback_zero is not None else 0.0
 
 
 def fetch_session_export(

@@ -167,3 +167,24 @@ def test_agent_session_promoted_to_root_when_job_entrypoint_unexported():
     finally:
         langfuse_provider.shutdown()
         unexported_provider.shutdown()
+
+
+def test_tool_state_distinguishes_approval_vs_execution_error():
+    sink = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(sink))
+    try:
+        monitor = SessionMonitor(provider, 'session-err')
+        monitor.tool_state('exec-1', 'search_emails', 'pending')
+        monitor.tool_state('exec-1', 'search_emails', 'approved')
+        monitor.tool_state('exec-1', 'search_emails', 'running')
+        monitor.tool_state('exec-1', 'search_emails', 'failed')
+
+        monitor.tool_state('exec-2', 'send_email', 'pending')
+        monitor.tool_state('exec-2', 'send_email', 'expired')
+
+        spans = {s.attributes['execution.id']: s for s in sink.get_finished_spans()}
+        assert spans['exec-1'].status.description == 'Tool execution failed'
+        assert spans['exec-2'].status.description == 'Tool approval expired'
+    finally:
+        provider.shutdown()

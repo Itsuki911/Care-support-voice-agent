@@ -1,0 +1,100 @@
+{
+  "schema_version": "voice-agent-evaluation-v1",
+  "dataset_version": "auto-20261206-211719",
+  "scenarios": [
+    {
+      "scenario_id": "frontend-test-073bbf168e4240cd85ddf0f62a7fcab5-bcaeeee317884274bf2f576e1781249e",
+      "tags": [
+        "voice",
+        "live-session",
+        "auto-eval"
+      ],
+      "architecture": "stt-llm-tts",
+      "latencies_ms": {
+        "llm_ttft": [
+          796.0,
+          776.0,
+          834.0,
+          806.0,
+          2451.0,
+          2572.0,
+          1936.0,
+          1869.0,
+          2487.0,
+          1809.0,
+          1129.0,
+          2391.0,
+          1547.0,
+          2169.0,
+          1907.0,
+          3330.0,
+          2876.0,
+          2676.0,
+          1748.0,
+          1457.0,
+          1871.0,
+          1625.0,
+          1165.0,
+          2703.0,
+          1850.0,
+          2044.0,
+          1021.0
+        ],
+        "tool": [
+          1474.0,
+          1352.0,
+          1304.0
+        ]
+      },
+      "tools": {
+        "actual": [
+          {
+            "name": "search_web",
+            "arguments": {},
+            "status": "success",
+            "approval_required": true,
+            "approval_obtained": true
+          },
+          {
+            "name": "search_web",
+            "arguments": {},
+            "status": "success",
+            "approval_required": true,
+            "approval_obtained": true
+          },
+          {
+            "name": "search_web",
+            "arguments": {},
+            "status": "success",
+            "approval_required": true,
+            "approval_obtained": true
+          }
+        ],
+        "allowed": [
+          "get_schedule",
+          "get_tasks",
+          "list_recent_memories",
+          "read_email",
+          "search_documents",
+          "search_emails",
+          "search_memories",
+          "search_web",
+          "send_email"
+        ],
+        "denied": []
+      },
+      "conversation": {
+        "input": "Bye.",
+        "actual_output": "Goodbye! Have a great day."
+      },
+      "reliability": {
+        "session_success": true,
+        "error": false,
+        "timeout": false
+      },
+      "usage": {
+        "cost_usd": 0.066427
+      }
+    }
+  ]
+}

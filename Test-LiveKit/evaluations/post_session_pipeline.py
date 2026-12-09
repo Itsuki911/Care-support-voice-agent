@@ -45,6 +45,7 @@ from evaluations.evaluate_secretary import (
 from evaluations.voice_agent_evaluation import evaluate_file as evaluate_voice_agent_file
 from export_langfuse_session import (
     DEFAULT_EXPORT_DIR as DEFAULT_SESSION_EXPORT_DIR,
+    _observation_cost,
     build_default_output_path as build_session_export_path,
     export_full_session,
     sanitize_filename_component,
@@ -117,6 +118,36 @@ def wait_for_langfuse_trace(
     raise last_exc
 
 
+def _has_incomplete_root(export_payload: dict[str, Any] | None) -> bool:
+    """Return True when exported traces have orphan parents because agent_session is not ingested yet."""
+    if not isinstance(export_payload, dict):
+        return False
+    traces = export_payload.get("traces")
+    if not isinstance(traces, list) or not traces:
+        return False
+    for trace in traces:
+        if not isinstance(trace, dict):
+            continue
+        obs_list = trace.get("observations")
+        if not isinstance(obs_list, list) or not obs_list:
+            continue
+        obs_ids = {str(o.get("id")) for o in obs_list if isinstance(o, dict) and o.get("id")}
+        has_agent_session = any(
+            isinstance(o, dict) and o.get("name") == "agent_session" for o in obs_list
+        )
+        if has_agent_session:
+            continue
+        has_orphan_parent = any(
+            isinstance(o, dict)
+            and o.get("parentObservationId")
+            and str(o.get("parentObservationId")) not in obs_ids
+            for o in obs_list
+        )
+        if has_orphan_parent:
+            return True
+    return False
+
+
 def build_voice_agent_eval_dataset(
     *,
     session_id: str,
@@ -146,9 +177,9 @@ def build_voice_agent_eval_dataset(
     for obs in observations:
         name = str(obs.get("name") or "")
         lat = obs.get("latency")
-        cost = obs.get("calculatedTotalCost")
-        if isinstance(cost, (int, float)) and cost > 0:
-            total_cost += float(cost)
+        cost = _observation_cost(obs)
+        if cost > 0:
+            total_cost += cost
             has_cost = True
         if obs.get("type") == "TOOL" and name in KNOWN_TOOL_NAMES:
             is_err = obs.get("level") == "ERROR"
@@ -295,13 +326,25 @@ def run_post_session_pipeline(
             )
             summary["trace_id"] = trace_id
             session_out = build_session_export_path(session_id, output_dir=session_export_dir)
-            session_exporter(
+            export_payload = session_exporter(
                 session_id,
                 session_out,
                 public_key=pk,
                 secret_key=sk,
                 host=host,
             )
+            max_root_retries = min(3, max(0, wait_attempts - 1))
+            for _ in range(max_root_retries):
+                if not _has_incomplete_root(export_payload):
+                    break
+                sleep_fn(poll_interval_seconds)
+                export_payload = session_exporter(
+                    session_id,
+                    session_out,
+                    public_key=pk,
+                    secret_key=sk,
+                    host=host,
+                )
             summary["session_export_path"] = str(session_out)
         except Exception as exc:
             logger.warning("Langfuse session export failed for %s: %s", session_id, exc)
@@ -425,9 +468,16 @@ def spawn_post_session_pipeline(
         "--transcript-file",
         str(transcript_file),
     ]
+    child_env = {
+        **os.environ,
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8",
+        "DEEPEVAL_TELEMETRY_OPT_OUT": "YES",
+    }
     popen_kwargs: dict[str, Any] = {
         "cwd": str(BASE_DIR),
         "stdin": subprocess.DEVNULL,
+        "env": child_env,
     }
     if os.name == "nt":
         popen_kwargs["creationflags"] = (
@@ -448,6 +498,17 @@ def spawn_post_session_pipeline(
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+    logging.basicConfig(
+        level=logging.INFO,
+        format="[%(asctime)s] %(levelname)s %(name)s: %(message)s",
+    )
     load_dotenv(BASE_DIR / ".env", override=False)
     parser = argparse.ArgumentParser(
         description="Auto-export Langfuse session/trace and run DeepEval + evaluation reports."
@@ -482,7 +543,7 @@ def main(argv: list[str] | None = None) -> int:
         wait_attempts=args.wait_attempts,
         poll_interval_seconds=args.poll_interval,
     )
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
     return 1 if summary["errors"] else 0
 
 

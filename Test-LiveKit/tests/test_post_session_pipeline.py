@@ -251,3 +251,172 @@ def test_evaluate_full_conversation_passes_tool_results_as_context(monkeypatch):
     assert seen_cases[0].context is not None
     assert "search_web" in seen_cases[0].context[0]
     assert "cnbc.com" in seen_cases[0].context[0]
+
+
+def test_observation_cost_falls_back_to_cost_details_without_double_counting():
+    from export_langfuse_session import _observation_cost as session_cost
+    from export_langfuse_trace import _observation_cost as trace_cost
+
+    obs_components = {
+        "totalCost": None,
+        "costDetails": {
+            "input": 0.000004,
+            "output": 0.00073,
+            "cache_read_input_tokens": 0.0003286,
+            "cache_creation_input_tokens": 0.0000775,
+        },
+    }
+    expected = 0.000004 + 0.00073 + 0.0003286 + 0.0000775
+    assert abs(session_cost(obs_components) - expected) < 1e-12
+    assert abs(trace_cost(obs_components) - expected) < 1e-12
+
+    obs_with_total = {
+        "totalCost": 0.0,
+        "costDetails": {"input": 0.001, "output": 0.002, "total": 0.003},
+    }
+    assert abs(session_cost(obs_with_total) - 0.003) < 1e-12
+    assert abs(trace_cost(obs_with_total) - 0.003) < 1e-12
+
+
+def test_pipeline_retries_session_export_until_agent_session_root_arrives(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("LANGFUSE_BASE_URL", "https://lf.example")
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
+
+    sess_dir = tmp_path / "session_transcripts"
+    sec_dir = tmp_path / "secretary_transcripts"
+    export_dir = tmp_path / "export"
+    trace_dir = tmp_path / "trace_evals"
+    reports_dir = tmp_path / "evaluation_reports"
+    sess_dir.mkdir()
+    sec_dir.mkdir()
+
+    sid = "frontend-test-voice-rootretry"
+    tfile = sess_dir / f"{sid}.json"
+    tfile.write_text(
+        json.dumps(
+            {
+                "session_id": sid,
+                "room_name": sid,
+                "session_mode": "voice",
+                "turns": [
+                    {"role": "user", "text": "こんにちは"},
+                    {"role": "assistant", "text": "こんにちは！"},
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    calls = {"n": 0}
+
+    def fake_session_exporter(session_id, out_path: Path, **_):
+        calls["n"] += 1
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        if calls["n"] == 1:
+            # First snapshot: agent_session not yet ingested -> orphan child span present
+            payload = {
+                "session_id": session_id,
+                "traces": [
+                    {
+                        "id": "trace-1",
+                        "observations": [
+                            {"id": "child-1", "name": "agent_turn", "parentObservationId": "root-1"}
+                        ],
+                    }
+                ],
+            }
+        else:
+            # Second snapshot: agent_session arrived -> complete tree
+            payload = {
+                "session_id": session_id,
+                "traces": [
+                    {
+                        "id": "trace-1",
+                        "observations": [
+                            {"id": "root-1", "name": "agent_session", "parentObservationId": None},
+                            {"id": "child-1", "name": "agent_turn", "parentObservationId": "root-1"},
+                        ],
+                    }
+                ],
+            }
+        out_path.write_text(json.dumps(payload), encoding="utf-8")
+        return payload
+
+    slept = []
+    summary = run_post_session_pipeline(
+        session_id=sid,
+        transcript_file=tfile,
+        skip_deepeval=True,
+        wait_attempts=4,
+        poll_interval_seconds=1.5,
+        session_export_dir=export_dir,
+        trace_evals_dir=trace_dir,
+        reports_dir=reports_dir,
+        session_transcripts_dir=sess_dir,
+        secretary_transcripts_dir=sec_dir,
+        trace_resolver=lambda *_, **__: "trace-1",
+        session_exporter=fake_session_exporter,
+        trace_exporter=lambda tid, output_dir: (output_dir / f"{tid}.json", {"observations": []}),
+        sleep_fn=slept.append,
+    )
+    assert calls["n"] == 2
+    assert slept == [1.5]
+    assert summary["errors"] == []
+
+
+def test_spawn_post_session_pipeline_sets_utf8_env(monkeypatch, tmp_path: Path):
+    from evaluations.post_session_pipeline import spawn_post_session_pipeline
+
+    captured = {}
+
+    def fake_popen(cmd, **kwargs):
+        captured["cmd"] = cmd
+        captured["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setattr("evaluations.post_session_pipeline.subprocess.Popen", fake_popen)
+    spawn_post_session_pipeline("sess-utf8", tmp_path / "t.json", reports_dir=tmp_path)
+    env = captured["kwargs"]["env"]
+    assert env["PYTHONUTF8"] == "1"
+    assert env["PYTHONIOENCODING"] == "utf-8"
+    assert env["DEEPEVAL_TELEMETRY_OPT_OUT"] == "YES"
+
+
+def test_evaluate_full_conversation_isolates_single_metric_failure(monkeypatch):
+    from evaluations.evaluate_secretary import evaluate_full_conversation
+
+    call_idx = {"n": 0}
+
+    class FlakyConvMetric:
+        def __init__(self, **kwargs):
+            self.name = kwargs["name"]
+            self.score = 0.9
+            self.reason = "good"
+
+        def measure(self, conv_case):
+            call_idx["n"] += 1
+            if call_idx["n"] == 1:
+                raise RuntimeError("judge json parse error")
+            return self.score
+
+        def is_successful(self):
+            return True
+
+    monkeypatch.setattr("deepeval.metrics.ConversationalGEval", FlakyConvMetric)
+    results = evaluate_full_conversation(
+        transcript_doc={
+            "session_mode": "text",
+            "turns": [
+                {"role": "user", "text": "こんにちは"},
+                {"role": "assistant", "text": "こんにちは！"},
+            ],
+        },
+        judge_model="dummy",
+        session_type="text",
+    )
+    failed = [r for r in results if r.skipped and "RuntimeError" in r.reason]
+    succeeded = [r for r in results if not r.skipped and r.score == 0.9]
+    assert len(failed) == 1
+    assert len(succeeded) >= 3
