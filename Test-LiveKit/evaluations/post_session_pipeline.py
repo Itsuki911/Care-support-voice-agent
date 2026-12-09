@@ -75,6 +75,9 @@ APPROVAL_REQUIRED_TOOLS = {
     "search_web",
     "list_calendar_events",
 }
+# Internal telemetry wrapper spans emitted with type=TOOL that must not be counted
+# as model-invoked function tools in permission or tool latency metrics.
+INTERNAL_TOOL_OBSERVATION_NAMES = {"tool_execution_summary", "external_tool"}
 
 logger = logging.getLogger("care-support-voice-agent.post_session_pipeline")
 
@@ -200,13 +203,13 @@ def build_voice_agent_eval_dataset(
             total_cost += float(obs_cost)
             has_cost = True
 
-        # Tool calls: collect all TOOL / execute_tool spans regardless of allowlist so
-        # newly added tools and failed tools are never silently dropped.
+        # Tool calls: collect all real function tool spans while excluding internal
+        # telemetry wrapper spans (`tool_execution_summary`, `external_tool`).
         is_tool_span = (
             obs.get("type") == "TOOL"
             or str(_meta_get(obs, "gen_ai.operation.name") or "") == "execute_tool"
         )
-        if is_tool_span and name:
+        if is_tool_span and name and name not in INTERNAL_TOOL_OBSERVATION_NAMES:
             is_err = (
                 obs.get("level") == "ERROR"
                 or bool(_meta_get(obs, "lk.function_tool.is_error"))

@@ -3,7 +3,7 @@
 2026-11-30 の観測画面改善では、Langfuse に `totalCost` がなくても記録済み入力・出力コストから生成リクエストの小計を算出し、セッション ID の一致条件を厳格化しました。会話とスパンを開閉可能にし、評価をセッション単位で表示します。新しい会話には LiveKit の発言 ID と OpenTelemetry のトレース・親スパン ID を保存し、対応するアシスタント発言に生成トークン・コスト・所要時間を表示します。過去の会話や、複数発言が同じ処理を共有する場合は正確に分配できないため N/A とします。保存は既存の会話保存機能に依存します。
 
 > **対象範囲**: 本ドキュメントは `development plan/roadmap.md` および Git コミット履歴・各種設計資料に基づき、現時点で実装・検証済みの **Level 0 〜 Level 4** および **TEST-秘書モード（ローカル評価検証用）** の範囲をまとめています（未着手の **Level 3B の GCP 移行** は今後の展望としています）。  
-> **最終更新日**: 2026-12-08（基準コミット `65b06e9` と月次統合コスト集計・Observability Cost 画面実装を含む）
+> **最終更新日**: 2026-12-09（基準コミット `2e92333` とプロンプト改善・EOU/割り込み調整・評価パイプライン修正を含む）
 
 ---
 
@@ -129,6 +129,26 @@ Agent 設定は OpenRouter モデル、通常セッション用プロンプト�
   - `agent.py` モジュール読み込み時に `ssl.get_default_verify_paths()` と `numpy.fft` を事前ウォームアップし、セッション開始時の `event_loop_blocked` を抑制。
   - `session_monitor.py` で「承認失敗 (`denied/expired/cancelled`)」と「承認後の実行失敗 (`failed/result_unknown`)」を `approval.obtained` とステータスメッセージで明確に分離し、`calendar_tools.py` に失敗時の警告ログを追加。
   - 検証結果: `Test-LiveKit` pytest 37/37 PASS。
+
+### プロンプト改善・音声制御チューニング・評価パイプライン再修正（2026-12-09）
+
+- **システムプロンプト改善 (`Test-LiveKit/prompts/system-v2.md`)**:
+  - DeepEval 2026-12-08 検証（`LanguageAdaptation=0.3`, `VoiceUX=0.5`）を受け、最優先ルールとして「直前のユーザー発話言語への即時追従（英語→英語、日本語→日本語）」を明記。
+  - 音声専用スタイルとして「箇条書き・番号付きリスト・Markdown 記号・括弧書き禁止」「1〜3文以内の自然な話し言葉」「記憶/予定変更の約束時はツール実行必須」を明記。
+- **評価パイプラインの内部スパン除外 (`Test-LiveKit/evaluations/post_session_pipeline.py`)**:
+  - `type == "TOOL"` の内部監視スパン（`tool_execution_summary`, `external_tool`）を `tools.actual` / `latency.tool` から除外し、`deepeval.tool_permission` の誤判定 FAIL (`0.4444`) および承認待ちレイテンシ混入を解消。
+- **音声制御パラメータ検証設定 (`Test-LiveKit/agent.py`, `voice_telemetry.py`)**:
+  - EOU 最大待機時間 `max_endpointing_delay` を `3.0s` → `2.0s` に短縮（検証用）。
+  - 割り込み確定後 `interruption_stop_timeout_s = 1.0s` を超えても発話が止まらない場合に `session.interrupt()` を強制発火するガードタイマーを追加し、`interruption.forced_stop` / `interruption.stop_timeout_ms` を記録。
+- **終了時スパン欠落の原因確認**: `session_summary` / `conversation_turn_final` / `memory.process_conversation` / `memory.consolidation_result` は実装済みであり、12/8 の `trace_evals`（851 obs）には全件記録済みであることを確認（初回 `session` エクスポート時の Langfuse 非同期反映ラグによる一時的な未到着）。
+- 検証結果: `Test-LiveKit` pytest 38/38 PASS。
+
+### 音声セッションの評価結果とトレースの照合（2026-12-08）
+
+- 21:36 JST 終了の音声セッションを、同一セッション ID・トレース ID の [DeepEval 会話評価](../export/evaluation_reports/2026-12-08_214016_frontend-test-72178add71784595888d435963f90bd0/pipeline_summary.json) と [実測指標レポート](../export/evaluation_reports/2026-12-08_214016_frontend-test-72178add71784595888d435963f90bd0/voice_agent_evaluation_report.md) に照合した。会話評価は6指標中3指標が合格した。
+- 応答生成では、英語の質問に日本語で返す事例が続き、明示的な英語指定後に切り替わった（LanguageAdaptation 0.30）。長い応答や Markdown の箇条書き・強調が VoiceUX 0.50 に影響した。ContextRetention は 0.80 で、評価理由には音声入力の乱れや割り込みによる応答の途中終了も含まれた。
+- システムでは、応答時間の p95 が 5.81 秒、最長が 10.45 秒だった。発話終端判定は採用された13件中7件で3秒以上を記録した。最も遅いターンの Web 検索処理は承認を含めて 6.57 秒、Tavily API 呼び出しは 1.58 秒だった。ストレッチの応答は会話ログで割り込み扱いになっていた。元音声・正解転記・割り込み注釈がなく、音声認識の正誤と割り込みの妥当性は未検証。
+- 評価入力に監視用の `tool_execution_summary` 8件と承認を含む `external_tool` 2件が混入し、ツール権限が 8/18 と誤判定された。実ツール8件は許可リスト内で、2件の Web 検索は承認済み。ツール遅延集計にも承認を含む `external_tool` の時間が残った。また、会話評価は6件投稿と記録されたが、評価時トレースに含まれるスコアは1件だった。Langfuse 側の最終保存状況は未確認。
 
 ### 全体構成図
 
@@ -292,7 +312,10 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 
 | 日付 | 主なコミット | 開発マイルストーン |
 | --- | --- | --- |
+| **2026-12-09** | 未コミット（基準 `2e92333`） | 英語追従・VoiceUX 向けシステムプロンプト改善、評価パイプラインの内部ツールスパン除外、EOU 最大待機 2.0s・割り込み強制停止 1.0s 設定を実装 |
+| --- | --- | --- |
 | **2026-12-08** | 未コミット（基準 `65b06e9`） | Voice Agent・DeepEval・Insights の月次統合コスト集計・Observability Cost 画面実装、および DeepEval 抽出漏れ・音声割り込み計測バグ・終了フラッシュ欠落・イベントループブロッキングを修正 |
+| **2026-12-08** | `2e92333` | 最新の音声セッション、DeepEval 会話評価、実測指標を照合し、言語追従・音声応答形式・遅延・評価集計の課題を記録 |
 | 2026-12-06 | 未コミット（基準 `1141e32`） | fronted-test に Astryx とエージェント向け CLI ガイドを導入。ビルド、6 テスト、CLI doctor を確認 |
 | **2026-11-30** | 未コミット（基準 `ea2f765`） | OpenRouter の評価 LLM 実測コストを実行 ID と共に記録し、評価詳細に重複を除いた合計を表示。未計測の評価を含む場合は N/A |
 | **2026-11-30** | 未コミット（基準 `ea2f765`） | 評価詳細の URL エンコード済み ID を復元する修正を追加。Langfuse 実データ6指標の値・判定を一覧と詳細で照合し、ブラウザー表示を確認 |

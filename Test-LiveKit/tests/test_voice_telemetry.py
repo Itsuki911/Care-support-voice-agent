@@ -185,8 +185,39 @@ def test_voice_control_config_defaults():
     cfg = _build_voice_control_config({})
     assert cfg.min_interruption_duration_s >= 0.5
     assert cfg.min_interruption_words >= 1
+    assert cfg.max_endpointing_delay_s == 2.0
+    assert cfg.interruption_stop_timeout_s == 1.0
     assert cfg.resume_false_interruption is True
     assert cfg.false_interruption_timeout_s >= 1.0
+
+
+def test_interruption_stop_timeout_triggers_forced_stop():
+    import asyncio
+
+    async def _run():
+        provider, mem, _ = _make_provider()
+        forced_calls: list[bool] = []
+        cfg = VoiceControlConfig(interruption_stop_timeout_s=0.1)
+        tracker = VoiceTurnTelemetryTracker(
+            provider,
+            "sess-force-stop",
+            config=cfg,
+            on_interruption_stop_timeout=lambda: forced_calls.append(True),
+        )
+        tracker.on_agent_state_changed(SimpleNamespace(old_state="listening", new_state="speaking", created_at=100.0))
+        tracker.on_user_state_changed(SimpleNamespace(old_state="listening", new_state="speaking", created_at=101.0))
+        tracker.on_overlapping_speech(
+            SimpleNamespace(is_interruption=True, overlap_started_at=101.0, detected_at=101.0, created_at=101.5)
+        )
+        await asyncio.sleep(0.15)
+        assert forced_calls == [True]
+        tracker.on_agent_state_changed(SimpleNamespace(old_state="speaking", new_state="listening", created_at=102.5))
+        spans = [s for s in mem.get_finished_spans() if s.name == "voice.interruption_control"]
+        assert len(spans) == 1
+        assert spans[0].attributes["interruption.forced_stop"] is True
+        assert spans[0].attributes["interruption.stop_timeout_ms"] == 100.0
+
+    asyncio.run(_run())
 
 
 def test_short_untriggered_user_speech_does_not_emit_stale_interruption():
@@ -252,9 +283,17 @@ def test_post_session_pipeline_captures_all_tools_errors_and_voice_latencies():
             {
                 "id": "obs-ext",
                 "name": "external_tool",
-                "type": "SPAN",
+                "type": "TOOL",
                 "level": "ERROR",
+                "latency": 6.814,
                 "metadata": {"attributes.tool.name": "list_calendar_events", "attributes.tool.state": "failed", "attributes.approval.obtained": True},
+            },
+            {
+                "id": "obs-summary",
+                "name": "tool_execution_summary",
+                "type": "TOOL",
+                "level": "DEFAULT",
+                "metadata": {"attributes.tool.name": "list_calendar_events"},
             },
             {
                 "id": "obs-mem",

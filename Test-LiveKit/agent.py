@@ -299,7 +299,7 @@ def _build_voice_control_config(harness_config: dict) -> VoiceControlConfig:
             harness_config.get("min_endpointing_delay", _env_float_opt("MIN_ENDPOINTING_DELAY", 0.6, low=0.1, high=5.0))
         ),
         max_endpointing_delay_s=float(
-            harness_config.get("max_endpointing_delay", _env_float_opt("MAX_ENDPOINTING_DELAY", 3.0, low=0.5, high=10.0))
+            harness_config.get("max_endpointing_delay", _env_float_opt("MAX_ENDPOINTING_DELAY", 2.0, low=0.5, high=10.0))
         ),
         min_interruption_duration_s=float(
             harness_config.get(
@@ -309,6 +309,12 @@ def _build_voice_control_config(harness_config: dict) -> VoiceControlConfig:
         ),
         min_interruption_words=int(
             harness_config.get("min_interruption_words", _env_int_opt("MIN_INTERRUPTION_WORDS", 2, low=0, high=10))
+        ),
+        interruption_stop_timeout_s=float(
+            harness_config.get(
+                "interruption_stop_timeout",
+                _env_float_opt("INTERRUPTION_STOP_TIMEOUT", 1.0, low=0.1, high=5.0),
+            )
         ),
         false_interruption_timeout_s=float(
             harness_config.get(
@@ -628,6 +634,23 @@ async def entrypoint(ctx: JobContext) -> None:
                 logger.debug("Away check-in reply skipped", exc_info=True)
         loop.create_task(_say_check_in())
 
+    def _handle_interruption_force_stop() -> None:
+        if finalizing or finished or not use_voice:
+            return
+        interrupt_fn = getattr(session, "interrupt", None)
+        if not callable(interrupt_fn):
+            return
+        try:
+            res = interrupt_fn()
+            if asyncio.iscoroutine(res) or isinstance(res, asyncio.Future):
+                asyncio.get_running_loop().create_task(res)
+            logger.info(
+                "Enforced interruption audio stop after %.1fs timeout",
+                voice_control_cfg.interruption_stop_timeout_s,
+            )
+        except Exception:
+            logger.debug("Forced session.interrupt() failed", exc_info=True)
+
     voice_telemetry = VoiceTurnTelemetryTracker(
         trace_provider,
         session_id,
@@ -635,6 +658,7 @@ async def entrypoint(ctx: JobContext) -> None:
         get_user_id=get_memory_user_id,
         get_context_stats=_get_context_stats,
         on_away_detected=_handle_away_check_in if voice_control_cfg.away_check_in_enabled else None,
+        on_interruption_stop_timeout=_handle_interruption_force_stop if use_voice else None,
     )
     voice_telemetry.bind(session)
 

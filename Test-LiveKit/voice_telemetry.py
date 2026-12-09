@@ -16,6 +16,7 @@ Tracks and emits structured operational spans for:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
@@ -116,9 +117,10 @@ class VoiceControlConfig:
 
     turn_detection_method: str = "vad_endpointing"
     min_endpointing_delay_s: float = 0.6
-    max_endpointing_delay_s: float = 3.0
+    max_endpointing_delay_s: float = 2.0
     min_interruption_duration_s: float = 0.6
     min_interruption_words: int = 2
+    interruption_stop_timeout_s: float = 1.0
     false_interruption_timeout_s: float = 2.0
     resume_false_interruption: bool = True
     user_away_timeout_s: float = 15.0
@@ -156,6 +158,7 @@ class _InterruptionCandidate:
     overlap_started_at: float | None = None
     transcript_text: str = ""
     classification: str = "pending"
+    forced_stop: bool = False
 
 
 @dataclass
@@ -183,6 +186,7 @@ class VoiceTurnTelemetryTracker:
         get_user_id: Callable[[], str] | None = None,
         get_context_stats: Callable[[], dict[str, int]] | None = None,
         on_away_detected: Callable[[], Any] | None = None,
+        on_interruption_stop_timeout: Callable[[], Any] | None = None,
     ) -> None:
         self._tracer = provider.get_tracer("care-support.voice_telemetry") if provider else None
         self.session_id = session_id
@@ -190,6 +194,8 @@ class VoiceTurnTelemetryTracker:
         self._get_user_id = get_user_id
         self._get_context_stats = get_context_stats
         self._on_away_detected = on_away_detected
+        self._on_interruption_stop_timeout = on_interruption_stop_timeout
+        self._interruption_stop_timer: Any | None = None
 
         self._turn_seq = 0
         self._current_turn: _TurnLatencyState | None = None
@@ -459,6 +465,7 @@ class VoiceTurnTelemetryTracker:
 
         # Agent stops speaking
         if old_state == "speaking" and new_state != "speaking":
+            self._cancel_interruption_stop_guard()
             self._last_agent_paused_at = now
             # If an interruption candidate was active, audio has now stopped
             if self._pending_interruption is not None:
@@ -492,6 +499,8 @@ class VoiceTurnTelemetryTracker:
                             "interruption.candidate_to_stop_ms": elapsed_ms,
                             "interruption.min_duration_ms": round(self.config.min_interruption_duration_s * 1000.0, 1),
                             "interruption.min_words": self.config.min_interruption_words,
+                            "interruption.stop_timeout_ms": round(self.config.interruption_stop_timeout_s * 1000.0, 1),
+                            "interruption.forced_stop": cand.forced_stop,
                         },
                         level="WARNING",
                     )
@@ -541,7 +550,20 @@ class VoiceTurnTelemetryTracker:
             self._pending_interruption.overlap_started_at = overlap_started_at
             self._pending_interruption.classification = classification
             if classification == "backchannel":
+                self._cancel_interruption_stop_guard()
                 self._pending_interruption = None
+            elif classification == "interruption":
+                self._schedule_interruption_stop_guard()
+        elif classification == "interruption" and self._agent_state == "speaking":
+            self._pending_interruption = _InterruptionCandidate(
+                speech_id=self._active_speech_id,
+                turn_correlation_id=self.current_turn_correlation_id,
+                detected_at=overlap_started_at,
+                decided_at=now,
+                overlap_started_at=overlap_started_at,
+                classification="interruption",
+            )
+            self._schedule_interruption_stop_guard()
 
         attrs: dict[str, Any] = {
             "langfuse.observation.type": "event",
@@ -755,8 +777,41 @@ class VoiceTurnTelemetryTracker:
 
         self._emit_span("voice.e2e_latency", attrs)
 
+    def _cancel_interruption_stop_guard(self) -> None:
+        if self._interruption_stop_timer is not None:
+            try:
+                self._interruption_stop_timer.cancel()
+            except Exception:
+                pass
+            self._interruption_stop_timer = None
+
+    def _schedule_interruption_stop_guard(self) -> None:
+        self._cancel_interruption_stop_guard()
+        if self._on_interruption_stop_timeout is None or self._session_closing:
+            return
+        timeout_s = max(0.1, float(self.config.interruption_stop_timeout_s))
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+
+        def _fire() -> None:
+            self._interruption_stop_timer = None
+            if self._session_closing or self._agent_state != "speaking":
+                return
+            if self._pending_interruption is not None:
+                self._pending_interruption.forced_stop = True
+            try:
+                assert self._on_interruption_stop_timeout is not None
+                self._on_interruption_stop_timeout()
+            except Exception:
+                logger.debug("Forced interruption stop callback failed", exc_info=True)
+
+        self._interruption_stop_timer = loop.call_later(timeout_s, _fire)
+
     def mark_closing(self) -> None:
         self._session_closing = True
+        self._cancel_interruption_stop_guard()
 
     def summary_attributes(self) -> dict[str, Any]:
         return {
