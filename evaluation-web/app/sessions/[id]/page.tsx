@@ -7,7 +7,7 @@ import { getAnnotations, getSessionConversations } from "../../trace-session-dat
 import "../../observation-list.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "セッション詳細 | Voice Agent Lab" };
+export const metadata = { title: "Session Details | Voice Agent Lab" };
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -31,69 +31,67 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       <main className="observation-list">
         <header>
           <div>
-            <h1>セッション詳細</h1>
+            <h1>Session Details</h1>
             <p>{id}</p>
           </div>
         </header>
         <div className="content">
           <section className="card panel">
             <p>
-              評価平均: {average?.toFixed(2) ?? "N/A"} · トレース: {traces.length} 件 · ユーザー {conversation.messages.filter(m => m.role === "user").length} · アシスタント {conversation.messages.filter(m => m.role === "assistant").length}
+              Avg Score: {average?.toFixed(2) ?? "N/A"} · Traces: {traces.length} · User {conversation.messages.filter(m => m.role === "user").length} · Assistant {conversation.messages.filter(m => m.role === "assistant").length}
             </p>
-            <Link href="/sessions">← セッション一覧</Link>
+            <Link href="/sessions">← Back to Sessions</Link>
           </section>
 
-          {/* 実際の会話ログ */}
           <section className="card panel">
             <details>
-            <summary className="panel-heading" style={{ cursor: "pointer" }}>
-              <h2 style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                <MessageCircle size={18} /> 実際の会話ログ
-              </h2>
-              <span>ユーザー {conversation.messages.filter(m => m.role === "user").length} · アシスタント {conversation.messages.filter(m => m.role === "assistant").length}</span>
-            </summary>
-            {conversation.messages.length > 0 ? (
-              <ul className="conv-list">
-                {conversation.messages.map((m) => {
-                  const isUser = m.role === "user";
-                  return (
-                    <li
-                      key={m.id}
-                      className={`conv-row ${isUser ? "conv-row-user" : ""}`}
-                    >
-                      <div className="conv-row-meta">
-                        <strong className="conv-row-role">
-                          {isUser ? <UserRound size={14} /> : <Bot size={14} />}
-                          {isUser ? "ユーザー" : m.role === "assistant" ? "アシスタント" : m.role}
-                        </strong>
-                        <span>{jst(m.created_at)}</span>
-                      </div>
-                      <p className="conv-row-body">{m.content}</p>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="observation-list-empty">
-                このセッションの会話ログが見つかりませんでした。
-              </p>
-            )}
+              <summary className="panel-heading" style={{ cursor: "pointer" }}>
+                <h2 style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <MessageCircle size={18} /> Conversation Transcript
+                </h2>
+                <span>User {conversation.messages.filter(m => m.role === "user").length} · Assistant {conversation.messages.filter(m => m.role === "assistant").length}</span>
+              </summary>
+              {conversation.messages.length > 0 ? (
+                <ul className="conv-list">
+                  {conversation.messages.map((m) => {
+                    const isUser = m.role === "user";
+                    return (
+                      <li
+                        key={m.id}
+                        className={`conv-row ${isUser ? "conv-row-user" : ""}`}
+                      >
+                        <div className="conv-row-meta">
+                          <strong className="conv-row-role">
+                            {isUser ? <UserRound size={14} /> : <Bot size={14} />}
+                            {isUser ? "User" : m.role === "assistant" ? "Assistant" : m.role}
+                          </strong>
+                          <span>{jst(m.created_at)}</span>
+                        </div>
+                        <p className="conv-row-body">{m.content}</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="observation-list-empty">
+                  No conversation logs found for this session.
+                </p>
+              )}
             </details>
           </section>
 
-          {/* トレース一覧 */}
           <section className="card panel">
-            <h2>トレース</h2>
+            <h2>Traces</h2>
             {traces.length ? (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>ID</th>
-                      <th>開始日時（JST）</th>
-                      <th>モデル</th>
-                      <th>スパン</th>
-                      <th>計測コスト小計</th>
+                      <th>Trace ID</th>
+                      <th>Started (JST)</th>
+                      <th>Model</th>
+                      <th>Spans</th>
+                      <th>Measured Cost</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -112,22 +110,21 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                 </table>
               </div>
             ) : (
-              <p>{observations.source === "取得失敗" ? "観測データを取得できません。" : "観測データがありません。"}</p>
+              <p>{observations.source === "取得失敗" ? "Failed to load observations." : "No observations found."}</p>
             )}
           </section>
 
-          {/* 記録済み評価 */}
           <section className="card panel">
-            <h2>記録済み評価</h2>
+            <h2>Evaluation Scores</h2>
             {relevant.length ? (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>日時（JST）</th>
-                      <th>指標</th>
-                      <th>スコア</th>
-                      <th>判定</th>
+                      <th>Timestamp (JST)</th>
+                      <th>Metric</th>
+                      <th>Score</th>
+                      <th>Result</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -149,21 +146,20 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                 </table>
               </div>
             ) : (
-              <p>{scores.source === "取得失敗" ? "評価データを取得できません。" : "記録済み評価がありません。"}</p>
+              <p>{scores.source === "取得失敗" ? "Failed to load evaluation scores." : "No evaluation scores recorded."}</p>
             )}
           </section>
 
-          {/* インライン・アノテーション */}
           <section className="card panel" id="annotations">
             <div className="panel-heading">
-              <h2>アノテーション（このセッション）</h2>
-              <span>{annotations.length} 件</span>
+              <h2>Annotations</h2>
+              <span>{annotations.length}</span>
             </div>
             <InlineAnnotationBox
               targetType="session"
               targetId={id}
               initialItems={annotations}
-              title="このセッションにアノテーションを追加"
+              title="Add annotation to this session"
             />
           </section>
         </div>

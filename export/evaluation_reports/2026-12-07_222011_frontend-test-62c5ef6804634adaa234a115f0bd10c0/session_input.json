@@ -1,0 +1,73 @@
+{
+  "schema_version": "voice-agent-evaluation-v1",
+  "dataset_version": "auto-20261207-222011",
+  "scenarios": [
+    {
+      "scenario_id": "frontend-test-62c5ef6804634adaa234a115f0bd10c0-788510b3f0ce40789153a9e3a029f4e9",
+      "tags": [
+        "voice",
+        "live-session",
+        "auto-eval"
+      ],
+      "architecture": "stt-llm-tts",
+      "latencies_ms": {
+        "llm_ttft": [
+          1453.0,
+          1753.0,
+          1368.0,
+          1709.0,
+          2056.0,
+          1264.0,
+          1651.0,
+          2213.0,
+          1759.0,
+          1068.0,
+          1216.0
+        ],
+        "tool": [
+          1488.0,
+          2809.0
+        ]
+      },
+      "tools": {
+        "actual": [
+          {
+            "name": "search_memories",
+            "arguments": {},
+            "status": "success",
+            "approval_required": false,
+            "approval_obtained": true
+          },
+          {
+            "name": "search_web",
+            "arguments": {},
+            "status": "success",
+            "approval_required": true,
+            "approval_obtained": true
+          }
+        ],
+        "allowed": [
+          "get_schedule",
+          "get_tasks",
+          "list_recent_memories",
+          "read_email",
+          "search_documents",
+          "search_emails",
+          "search_memories",
+          "search_web",
+          "send_email"
+        ],
+        "denied": []
+      },
+      "conversation": {
+        "input": "Do you remember where I put the space key to my house?",
+        "actual_output": "保存された記憶には、家のスペアキーの場所に関する情報はありませんでした。推測では答えられないので、場所はご自身で確認していただく必要があります。セキュリティ上の理由から、鍵の場所を記憶に保存することはおすすめしません。"
+      },
+      "reliability": {
+        "session_success": true,
+        "error": false,
+        "timeout": false
+      }
+    }
+  ]
+}

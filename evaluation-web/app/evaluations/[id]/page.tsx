@@ -9,7 +9,7 @@ import "../../observation-list.css";
 import "../evaluations.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "評価詳細 | Voice Agent Lab" };
+export const metadata = { title: "Evaluation Details | Voice Agent Lab" };
 
 export default async function EvaluationDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id: encodedId } = await params;
@@ -25,43 +25,43 @@ export default async function EvaluationDetail({ params }: { params: Promise<{ i
       <main className="observation-list">
         <header>
           <div>
-            <Link href="/evaluations">← 評価結果一覧</Link>
-            <h1>評価詳細</h1>
+            <Link href="/evaluations">← Back to Evaluations</Link>
+            <h1>Evaluation Details</h1>
           </div>
         </header>
         <div className="content">
           {!group ? (
             <section className="card panel">
-              <h2>評価が見つかりません</h2>
-              <p>対象期間またはデータの取得状態を確認してください。</p>
+              <h2>Evaluation Not Found</h2>
+              <p>Check the selected date range or telemetry connection status.</p>
             </section>
           ) : (
             <>
               <section className="card panel">
                 <div className="panel-heading">
-                  <h2>評価の概要</h2>
-                  <span>{group.scores.length} 指標</span>
+                  <h2>Overview</h2>
+                  <span>{group.scores.length} metrics</span>
                 </div>
-                <p>セッション: {group.sessionId ? <Link href={`/sessions/${encodeURIComponent(group.sessionId)}`}>{group.sessionId}</Link> : "未紐付け"}</p>
-                <p>最終評価日時: {jst(group.time)} JST · 平均スコア: {avg(group.scores.map(s => s.value))?.toFixed(2) ?? "N/A"}</p>
-                <p>評価 LLM の合計コスト: {usd(evaluationCost(group.scores))}</p>
+                <p>Session: {group.sessionId ? <Link href={`/sessions/${encodeURIComponent(group.sessionId)}`}>{group.sessionId}</Link> : "Unlinked"}</p>
+                <p>Last Evaluated: {jst(group.time)} JST · Avg Score: {avg(group.scores.map(s => s.value))?.toFixed(2) ?? "N/A"}</p>
+                <p>Total Eval LLM Cost: {usd(evaluationCost(group.scores))}</p>
               </section>
               <section className="card panel">
                 <div className="panel-heading">
-                  <h2>評価結果</h2>
-                  <span>{group.scores.length} 件</span>
+                  <h2>Scores</h2>
+                  <span>{group.scores.length}</span>
                 </div>
                 <div className="table-wrap">
                   <table>
                     <thead>
                       <tr>
-                        <th>評価指標</th>
-                        <th>記録日時（JST）</th>
-                        <th>トレース</th>
+                        <th>Metric</th>
+                        <th>Recorded (JST)</th>
+                        <th>Trace</th>
                         <th>Judge</th>
-                        <th>評価設定</th>
-                        <th>スコア</th>
-                        <th>判定</th>
+                        <th>Eval Config</th>
+                        <th>Score</th>
+                        <th>Result</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -85,14 +85,14 @@ export default async function EvaluationDetail({ params }: { params: Promise<{ i
               </section>
               <section className="card panel" id="annotations">
                 <div className="panel-heading">
-                  <h2>アノテーション（この評価）</h2>
-                  <span>{annotations.length} 件</span>
+                  <h2>Annotations</h2>
+                  <span>{annotations.length}</span>
                 </div>
                 <InlineAnnotationBox
                   targetType="evaluation"
                   targetId={id}
                   initialItems={annotations}
-                  title="この評価にアノテーションを追加"
+                  title="Add annotation to this evaluation"
                   hideTargetMeta
                 />
               </section>

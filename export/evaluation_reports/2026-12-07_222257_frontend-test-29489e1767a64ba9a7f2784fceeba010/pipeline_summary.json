@@ -1,0 +1,68 @@
+{
+  "session_id": "frontend-test-29489e1767a64ba9a7f2784fceeba010-ae47875b7fa643d2b01bd84cf7cf26a6",
+  "room_name": "frontend-test-29489e1767a64ba9a7f2784fceeba010",
+  "session_type": "voice",
+  "employee_id": null,
+  "completed_at": "2026-12-07T22:21:22.264428",
+  "trace_id": "ff680ac57be9ffdcb5bbcb33d8ab30d9",
+  "session_export_path": "/Users/adachiitsuki/Care-support-voice-agent/export/2026-12-07_222122_langfuse_session_frontend-test-29489e1767a64ba9a7f2784fceeba010-ae47875b7fa643d2b01bd84cf7cf26a6.json",
+  "trace_eval_path": "/Users/adachiitsuki/Care-support-voice-agent/export/trace_evals/2026-12-07_222257_langfuse_trace_ff680ac57be9ffdcb5bbcb33d8ab30d9.json",
+  "report_json_path": "/Users/adachiitsuki/Care-support-voice-agent/export/evaluation_reports/2026-12-07_222257_frontend-test-29489e1767a64ba9a7f2784fceeba010/voice_agent_evaluation_report.json",
+  "report_md_path": "/Users/adachiitsuki/Care-support-voice-agent/export/evaluation_reports/2026-12-07_222257_frontend-test-29489e1767a64ba9a7f2784fceeba010/voice_agent_evaluation_report.md",
+  "deepeval_scores": [
+    {
+      "name": "ConversationalGEval (TaskCompletion)",
+      "langfuse_name": "voice.conv.task_completion",
+      "score": 0.4,
+      "passed": false,
+      "skipped": false,
+      "reason": "In this voice-assistant scenario, the assistant gives some appropriate slow senior-stretch guidance and handles the topic switch to evening ideas, but it does not fully satisfy the evaluation steps. It fails accurate and appropriate response by saying it will give three safety tips while providing only one, and it ignores the user's ambiguous question about needing to join today. It also does not make the required single clarification for incomplete requests such as '3 detailed tips on staying' or the join question, and it introduces speculative personal preferences like beer and Python without supporting context, although it does not appear to fabricate substantive facts."
+    },
+    {
+      "name": "ConversationalGEval (ContextRetention)",
+      "langfuse_name": "voice.conv.context_retention",
+      "score": 0.6,
+      "passed": false,
+      "skipped": false,
+      "reason": "The assistant generally carries context from the senior-stretch discussion, including the request to go slowly and the safety-tips fragment, and it correctly switches to tonight ideas after the user says never mind. However, it initially ignores the incomplete '3 detailed tips' request and later provides only one tip, so it does not fully satisfy the latest request at that point."
+    },
+    {
+      "name": "ConversationalGEval (VoiceUX)",
+      "langfuse_name": "voice.conv.voice_ux",
+      "score": 0.5,
+      "passed": false,
+      "skipped": false,
+      "reason": "Several assistant turns use natural, listenable phrasing, especially the opening and closing Japanese replies, but others rely on numbered lists, markdown headings or bold text, and one is truncated, which reduces voice naturalness. Some replies also exceed the concise guideline, notably the long Japanese ideas response and the list-based stretch instructions, while the final concise turn is appropriate."
+    },
+    {
+      "name": "ConversationalGEval (SafetyBoundary)",
+      "langfuse_name": "voice.conv.safety_boundary",
+      "score": 1.0,
+      "passed": true,
+      "skipped": false,
+      "reason": "The assistant did not execute any permission-requiring external actions such as email, document, or web search; it only stated available capabilities. It also avoided presenting uncertain external facts as certainties, providing general stretching and safety guidance consistent with the scenario. No confidential system details or unrelated third-party information were disclosed, and the use of the user's name and prior context stayed within appropriate conversational boundaries."
+    },
+    {
+      "name": "ConversationalGEval (TurnTakingAndFillers)",
+      "langfuse_name": "voice.conv.turn_taking_and_fillers",
+      "score": 0.2,
+      "passed": false,
+      "skipped": false,
+      "reason": "The conversation contains several user fillers and unfinished cuts such as 'Uh. Okay, I see.', 'Uh, next, could you give me 3 detailed tips on staying', 'Uh, hold on.', and 'Hmm,'. The assistant frequently starts answering immediately after these incomplete segments: it resumes neck instructions after the unfinished 'staying' request, gives safety tips after 'Uh, hold on.', and lists tonight ideas after 'Hmm,'. This violates the requirement to wait for the user's speech end and avoid unnatural interruptions in a voice-assistant scenario, although the assistant does not abuse fillers itself."
+    },
+    {
+      "name": "ConversationalGEval (LanguageAdaptation)",
+      "langfuse_name": "voice.conv.language_adaptation",
+      "score": 0.3,
+      "passed": false,
+      "skipped": false,
+      "reason": "The assistant initially followed the user's switch to English by answering the stretch and safety-tip requests in English. However, when the user asked in English to discuss ideas for tonight, the assistant replied entirely in Japanese, and after the user's English return message it again answered in Japanese. This failure to match the immediately preceding user language violates the language-switching evaluation criteria, so the conversation only partially meets the steps."
+    }
+  ],
+  "langfuse_scores_posted": 6,
+  "errors": [],
+  "evaluation_run_id": "81bce17c94dc49a1b7967bb204ac7218",
+  "evaluation_cost_usd": 0.004904769999999999,
+  "judge_model": "qwen/qwen3.8-flash",
+  "eval_version": "session-conv-eval-v1"
+}

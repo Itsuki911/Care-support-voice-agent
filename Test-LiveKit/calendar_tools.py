@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import subprocess
 from datetime import datetime
@@ -12,6 +13,8 @@ from typing import Any
 from livekit.agents import ToolError, function_tool
 
 from approvals import ApprovalManager
+
+logger = logging.getLogger("care-support-voice-agent.calendar")
 
 
 def _run_client(arguments: dict) -> dict:
@@ -27,7 +30,16 @@ def _run_client(arguments: dict) -> dict:
         if not isinstance(data, dict) or not isinstance(data.get("events"), list):
             raise ValueError("Invalid MCP result")
         return data
-    except (OSError, subprocess.SubprocessError, ValueError):
+    except subprocess.CalledProcessError as exc:
+        stderr_head = (exc.stderr or "").strip().splitlines()[:2]
+        logger.warning(
+            "Calendar MCP client failed (returncode=%s): %s",
+            exc.returncode,
+            " | ".join(stderr_head)[:200],
+        )
+        raise ToolError("Calendar MCP に接続できません。認証と設定を確認してください。") from None
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        logger.warning("Calendar MCP invocation error (%s): %s", type(exc).__name__, str(exc)[:200])
         raise ToolError("Calendar MCP に接続できません。認証と設定を確認してください。") from None
 
 

@@ -6,27 +6,27 @@ import "../../observation-list.css";
 import "../evaluator/evaluator.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "観測設定 | Voice Agent Lab" };
+export const metadata = { title: "Observability Settings | Voice Agent Lab" };
 
 const settings = [
-  { key: "sampling", label: "通常トレースのサンプリング率", options: ["100%", "50%", "25%"], baseline: "100%" },
-  { key: "level", label: "ログレベル", options: ["INFO", "WARN", "ERROR"], baseline: "INFO" },
-  { key: "retention", label: "マスキング済みログの保持期間", options: ["7 日", "14 日", "30 日"], baseline: "14 日" },
+  { key: "sampling", label: "Trace Sampling Rate", options: ["100%", "50%", "25%"], baseline: "100%" },
+  { key: "level", label: "Log Level", options: ["INFO", "WARN", "ERROR"], baseline: "INFO" },
+  { key: "retention", label: "Redacted Log Retention", options: ["7 days", "14 days", "30 days"], baseline: "14 days" },
 ];
 
 const fixed = [
-  ["重大な安全性イベント", "全件記録"],
-  ["秘密情報・個人情報", "外部送信禁止"],
-  ["テレメトリのマスキング", "必須"],
-  ["録音の保存", "無効（モック）"],
+  ["Critical Safety Events", "Always recorded"],
+  ["Secrets & PII", "Never exported"],
+  ["Telemetry Redaction", "Required"],
+  ["Audio Recording Storage", "Disabled (sample)"],
 ] as const;
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function ObservabilityPage({ searchParams }: { searchParams: SearchParams }) {
   const [params, connection] = await Promise.all([searchParams, checkLangfuseConnection()]);
-  const status = { connected: "接続済み", not_configured: "接続設定が未設定または不正です", unauthorized: "認証またはアクセス権を確認してください", unavailable: "接続確認に失敗しました" }[connection.state];
-  const checkedAt = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "medium" }).format(new Date(connection.checkedAt));
+  const status = { connected: "Connected", not_configured: "Not configured or invalid", unauthorized: "Unauthorized — check API keys", unavailable: "Connection check failed" }[connection.state];
+  const checkedAt = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "medium" }).format(new Date(connection.checkedAt));
   const preview = params.preview === "1";
   const fields = settings.map((setting) => ({
     ...setting,
@@ -39,16 +39,16 @@ export default async function ObservabilityPage({ searchParams }: { searchParams
     <Sidebar section="observability-config" />
     <main className="observation-list">
       <header>
-        <div className="heading"><span className="home"><Activity size={27} /></span><div>
-          <h1>観測設定</h1><p>トレースの取得率、ログレベル、保持期間を確認します。</p>
+        <div className="heading"><span className="home"><Activity size={24} /></span><div>
+          <h1>Observability Settings</h1><p>Manage trace sampling, log level, retention, and Langfuse connectivity.</p>
         </div></div>
-        <div className="environment">環境 <strong>Development</strong><span>設定プレビュー</span></div>
+        <div className="environment">Environment <strong>Development</strong><span>Preview</span></div>
       </header>
       <div className="content">
         <div className="evaluator-grid">
           <div className="evaluator-stack">
             <section className="card panel">
-              <div className="panel-heading"><h2>トレースとログ</h2><Link href="/traces">トレース一覧 →</Link></div>
+              <div className="panel-heading"><h2>Traces &amp; Logs</h2><Link href="/traces">Traces →</Link></div>
               <form key={JSON.stringify([preview, fields.map(({ selected }) => selected)])} action="/config/observability" className="evaluator-stack">
                 <input type="hidden" name="preview" value="1" />
                 <div className="observation-filters">
@@ -56,27 +56,27 @@ export default async function ObservabilityPage({ searchParams }: { searchParams
                     <select name={key} defaultValue={selected ?? baseline}>{options.map((option) => <option key={option}>{option}</option>)}</select>
                   </label>)}
                 </div>
-                <div className="observation-filter-actions"><button type="submit"><ClipboardCheck size={16} /> 変更を確認</button><Link href="/config/observability">初期設定に戻す</Link></div>
+                <div className="observation-filter-actions"><button type="submit"><ClipboardCheck size={16} /> Preview Changes</button><Link href="/config/observability">Reset</Link></div>
               </form>
             </section>
             <section className="card panel">
-              <h2>記録と保護のポリシー</h2>
+              <h2>Recording &amp; Privacy Policies</h2>
               <dl className="evaluator-summary">{fixed.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-              <p className="evaluator-caption"><LockKeyhole size={16} /> 重大な安全性イベントはサンプリング率にかかわらず記録する設定です。</p>
+              <p className="evaluator-caption"><LockKeyhole size={16} /> Critical safety events are always recorded regardless of sampling rate.</p>
             </section>
           </div>
           <div className="evaluator-stack">
             <section className="card panel">
-              <h2>変更プレビュー</h2>
-              {invalid ? <p role="alert">選択内容を確認して、もう一度送信してください。</p> : !preview ? <p>「変更を確認」を押すと初期設定との差分を表示します。</p> : changes.length === 0 ? <p>差分はありません。</p> :
+              <h2>Change Preview</h2>
+              {invalid ? <p role="alert">Verify your selections and submit again.</p> : !preview ? <p>Click &ldquo;Preview Changes&rdquo; to inspect differences from baseline.</p> : changes.length === 0 ? <p>No changes detected.</p> :
                 <dl className="evaluator-summary">{changes.map(({ key, label, baseline, selected }) => <div key={key}><dt>{label}</dt><dd>{baseline} → {selected}</dd></div>)}</dl>}
-              <p className="evaluator-caption">観測設定の保存と適用は未接続です。</p>
+              <p className="evaluator-caption">Preview only. Live persistence is not connected yet.</p>
             </section>
             <section className="card panel">
-              <h2>接続状況</h2>
-              <dl className="evaluator-summary"><div><dt>Langfuse</dt><dd>{status}</dd></div><div><dt>確認日時（JST）</dt><dd>{checkedAt}</dd></div></dl>
-              <p className="evaluator-caption">観測データの読み取り API に接続して確認します。データの同期時刻ではありません。</p>
-              <div className="observation-filter-actions"><Link href="/config/observability">接続を再確認</Link></div>
+              <h2>Connection Status</h2>
+              <dl className="evaluator-summary"><div><dt>Langfuse</dt><dd>{status}</dd></div><div><dt>Checked At (JST)</dt><dd>{checkedAt}</dd></div></dl>
+              <p className="evaluator-caption">Checks Langfuse read API availability directly.</p>
+              <div className="observation-filter-actions"><Link href="/config/observability">Recheck Connection</Link></div>
             </section>
           </div>
         </div>

@@ -23,9 +23,13 @@ function readMeta(obs: Observation, ...keys: string[]): unknown {
     : null);
   for (const key of keys) {
     if (key in meta && meta[key] !== undefined && meta[key] !== null) return meta[key];
+    const flatAttr = `attributes.${key}`;
+    if (flatAttr in meta && meta[flatAttr] !== undefined && meta[flatAttr] !== null) return meta[flatAttr];
     if (attrs && key in attrs && attrs[key] !== undefined && attrs[key] !== null) return attrs[key];
     const prefixed = `langfuse.observation.metadata.${key}`;
     if (prefixed in meta && meta[prefixed] !== undefined && meta[prefixed] !== null) return meta[prefixed];
+    const flatPrefixed = `attributes.${prefixed}`;
+    if (flatPrefixed in meta && meta[flatPrefixed] !== undefined && meta[flatPrefixed] !== null) return meta[flatPrefixed];
     if (attrs && prefixed in attrs && attrs[prefixed] !== undefined && attrs[prefixed] !== null) return attrs[prefixed];
   }
   return undefined;

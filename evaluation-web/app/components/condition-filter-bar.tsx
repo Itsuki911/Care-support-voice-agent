@@ -47,9 +47,9 @@ function summarizeCondition(spec: ConditionSpec, values: Record<string, string>)
     const f = values[spec.fromParam]?.trim();
     const t = values[spec.toParam]?.trim();
     if (!f && !t) return null;
-    if (f && t) return `${f} 〜 ${t}`;
-    if (f) return `${f} 〜`;
-    return `〜 ${t}`;
+    if (f && t) return `${f} – ${t}`;
+    if (f) return `From ${f}`;
+    return `Until ${t}`;
   }
   if (spec.type === "select") {
     const v = values[spec.param]?.trim();
@@ -61,9 +61,9 @@ function summarizeCondition(spec: ConditionSpec, values: Record<string, string>)
   const maxVal = values[spec.maxParam]?.trim();
   if (!minVal && !maxVal) return null;
   const u = spec.unit || "";
-  if (minVal && maxVal) return `${u}${minVal} 〜 ${u}${maxVal}`;
-  if (minVal) return `${u}${minVal}以上`;
-  return `${u}${maxVal}以下`;
+  if (minVal && maxVal) return `${u}${minVal} – ${u}${maxVal}`;
+  if (minVal) return `≥ ${u}${minVal}`;
+  return `≤ ${u}${maxVal}`;
 }
 
 export default function ConditionFilterBar({
@@ -142,7 +142,7 @@ export default function ConditionFilterBar({
       <form className="condition-search-row" onSubmit={handleSearchSubmit}>
         <input
           type="search"
-          aria-label="キーワード検索"
+          aria-label="Search"
           className="condition-search-input"
           placeholder={searchPlaceholder}
           value={values.q || ""}
@@ -150,7 +150,7 @@ export default function ConditionFilterBar({
         />
         <button type="submit" className="condition-btn-primary">
           <Search size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />
-          検索
+          Search
         </button>
         <button
           type="button"
@@ -158,7 +158,7 @@ export default function ConditionFilterBar({
           onClick={handleClearAll}
           disabled={!hasAnyFilter}
         >
-          条件をクリア
+          Clear Filters
         </button>
         {extraLinks?.map((link) => (
           <Link key={link.href} href={link.href} className="condition-btn-ghost">
@@ -167,7 +167,7 @@ export default function ConditionFilterBar({
         ))}
       </form>
 
-      <div className="condition-chips" role="group" aria-label="絞り込み条件">
+      <div className="condition-chips" role="group" aria-label="Filter conditions">
         {conditions.map((spec) => {
           const summary = summarizeCondition(spec, values);
           const isOpen = openKey === spec.key;
@@ -190,13 +190,13 @@ export default function ConditionFilterBar({
               </button>
 
               {isOpen && (
-                <div className="condition-popover" role="dialog" aria-label={`${spec.label}の条件設定`}>
+                <div className="condition-popover" role="dialog" aria-label={`${spec.label} filter`}>
                   <div className="condition-popover-title">{spec.label}</div>
 
                   {spec.type === "dateRange" && (
                     <>
                       <label>
-                        開始日（JST）
+                        Start Date (JST)
                         <input
                           type="date"
                           value={values[spec.fromParam] || ""}
@@ -206,7 +206,7 @@ export default function ConditionFilterBar({
                         />
                       </label>
                       <label>
-                        終了日（JST）
+                        End Date (JST)
                         <input
                           type="date"
                           value={values[spec.toParam] || ""}
@@ -220,14 +220,14 @@ export default function ConditionFilterBar({
 
                   {spec.type === "select" && (
                     <label>
-                      選択
+                      Value
                       <select
                         value={values[spec.param] || ""}
                         onChange={(e) =>
                           setValues((prev) => ({ ...prev, [spec.param]: e.target.value }))
                         }
                       >
-                        <option value="">すべて</option>
+                        <option value="">All</option>
                         {spec.options.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
@@ -240,13 +240,13 @@ export default function ConditionFilterBar({
                   {spec.type === "numberRange" && (
                     <div className="condition-range-pair">
                       <label>
-                        以上
+                        Min
                         <input
                           type="number"
                           step={spec.step || "any"}
                           min={spec.min}
                           max={spec.max}
-                          placeholder={spec.placeholderMin || "下限なし"}
+                          placeholder={spec.placeholderMin || "No min"}
                           value={values[spec.minParam] || ""}
                           onChange={(e) =>
                             setValues((prev) => ({ ...prev, [spec.minParam]: e.target.value }))
@@ -254,13 +254,13 @@ export default function ConditionFilterBar({
                         />
                       </label>
                       <label>
-                        以下
+                        Max
                         <input
                           type="number"
                           step={spec.step || "any"}
                           min={spec.min}
                           max={spec.max}
-                          placeholder={spec.placeholderMax || "上限なし"}
+                          placeholder={spec.placeholderMax || "No max"}
                           value={values[spec.maxParam] || ""}
                           onChange={(e) =>
                             setValues((prev) => ({ ...prev, [spec.maxParam]: e.target.value }))
@@ -278,7 +278,7 @@ export default function ConditionFilterBar({
                         onClick={() => handleClearSingle(spec)}
                       >
                         <X size={12} style={{ verticalAlign: "-1px", marginRight: 3 }} />
-                        解除
+                        Reset
                       </button>
                     )}
                     <button
@@ -286,7 +286,7 @@ export default function ConditionFilterBar({
                       className="condition-btn-primary"
                       onClick={handleApplyCondition}
                     >
-                      適用
+                      Apply
                     </button>
                   </div>
                 </div>

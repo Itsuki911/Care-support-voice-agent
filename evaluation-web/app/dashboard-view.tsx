@@ -2,74 +2,100 @@
 
 import Sidebar from "./sidebar";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarDays, House } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from "recharts";
+import type { MonthlyCostOverview } from "./costs/cost-calc";
 
 type Data = Awaited<ReturnType<typeof import("./dashboard-data").getDashboard>>;
 
 type DeltaInfo = { text: string; tone: "positive" | "negative" | "neutral" };
 
 function formatCountDelta(connected: boolean, current: number, previous: number): DeltaInfo {
-  if (!connected) return { text: "先週比 N/A", tone: "neutral" };
+  if (!connected) return { text: "vs prior wk N/A", tone: "neutral" };
   const diff = current - previous;
-  if (diff >= 0) return { text: `先週比 +${diff}`, tone: "positive" };
-  return { text: `先週比 ${diff}`, tone: "negative" };
+  if (diff >= 0) return { text: `vs prior wk +${diff}`, tone: "positive" };
+  return { text: `vs prior wk ${diff}`, tone: "negative" };
 }
 
 function formatScoreDelta(current: number | null, previous: number | null): DeltaInfo {
-  if (current == null || previous == null) return { text: "先週比 N/A", tone: "neutral" };
+  if (current == null || previous == null) return { text: "vs prior wk N/A", tone: "neutral" };
   const diff = Number((current - previous).toFixed(2));
-  if (diff >= 0) return { text: `先週比 +${diff.toFixed(2)}`, tone: "positive" };
-  return { text: `先週比 ${diff.toFixed(2)}`, tone: "negative" };
+  if (diff >= 0) return { text: `vs prior wk +${diff.toFixed(2)}`, tone: "positive" };
+  return { text: `vs prior wk ${diff.toFixed(2)}`, tone: "negative" };
 }
 
-function formatCostDelta(current: number | null, previous: number | null): DeltaInfo {
-  if (current == null || previous == null) return { text: "先週比 N/A", tone: "neutral" };
+function formatMonthlyCostDelta(current: number, previous: number | null): DeltaInfo {
+  if (previous == null) return { text: "vs prior mo N/A", tone: "neutral" };
   const diff = Number((current - previous).toFixed(4));
-  if (diff >= 0) return { text: `先週比 +$${diff.toFixed(4)}`, tone: "positive" };
-  return { text: `先週比 -$${Math.abs(diff).toFixed(4)}`, tone: "negative" };
+  if (Math.abs(diff) < 0.00005) return { text: "vs prior mo $0.0000", tone: "neutral" };
+  if (diff > 0) return { text: `vs prior mo +$${diff.toFixed(4)}`, tone: "negative" };
+  return { text: `vs prior mo -$${Math.abs(diff).toFixed(4)}`, tone: "positive" };
 }
 
-export default function DashboardView({ data }: { data: Data }) {
+export default function DashboardView({ data, monthlyCost: initialMonthlyCost }: { data: Data; monthlyCost: MonthlyCostOverview }) {
   const dateKey = (value: string | number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date(value));
   const [from, setFrom] = useState(() => dateKey(data.start));
   const [to, setTo] = useState(() => dateKey(new Date(data.end).getTime() - 1));
   const [open, setOpen] = useState(false);
+  const [monthlyCost, setMonthlyCost] = useState<MonthlyCostOverview>(initialMonthlyCost);
   const invalidRange = !from || !to || from > to || (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) >= 366 * 86400000;
+
+  useEffect(() => {
+    setMonthlyCost(initialMonthlyCost);
+  }, [initialMonthlyCost]);
+
+  useEffect(() => {
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/costs", { cache: "no-store" });
+        if (res.ok) {
+          setMonthlyCost((await res.json()) as MonthlyCostOverview);
+        }
+      } catch {
+        // ignore transient refresh failure
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const metrics = [
     {
-      label: "セッション数",
+      label: "Sessions",
       value: data.connected ? String(data.count) : "N/A",
-      detail: "期間内に観測されたセッション",
+      detail: "Observed in selected range",
       delta: formatCountDelta(data.connected, data.count, data.previous.count),
+      href: undefined as string | undefined,
     },
     {
-      label: "評価平均スコア",
+      label: "Avg Eval Score",
       value: data.average?.toFixed(2) ?? "N/A",
-      detail: "DeepEval · 会話評価の平均",
+      detail: "DeepEval · conversation average",
       delta: formatScoreDelta(data.average, data.previous.average),
+      href: undefined as string | undefined,
     },
     {
-      label: "安全性テスト合格率",
+      label: "Safety Pass Rate",
       value: "N/A",
-      detail: "独立テスト · 未接続",
-      delta: { text: "先週比 N/A", tone: "neutral" as const },
+      detail: "Independent suite · disconnected",
+      delta: { text: "vs prior wk N/A", tone: "neutral" as const },
+      href: undefined as string | undefined,
     },
     {
-      label: "推定コスト（LLM）",
-      value: data.cost == null ? "N/A" : `$${data.cost.toFixed(4)}`,
-      detail: "計測済み生成コストの小計",
-      delta: formatCostDelta(data.cost, data.previous.cost),
+      label: `Monthly Total Cost (${monthlyCost.selectedMonth})`,
+      value: `$${monthlyCost.totalCost.toFixed(4)}`,
+      detail: `Voice + DeepEval + Insights · All-time $${monthlyCost.allTimeTotalCost.toFixed(4)}`,
+      delta: formatMonthlyCostDelta(monthlyCost.totalCost, monthlyCost.previousMonthTotalCost),
+      href: "/costs",
     },
   ];
 
   const hasTrendData = data.trend.some(point => point.quality != null || point.prevQuality != null);
-  const date = (value: string) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+  const date = (value: string) => new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 
   return (
     <div className="shell">
@@ -79,13 +105,13 @@ export default function DashboardView({ data }: { data: Data }) {
           <div className="heading">
             <div className="home"><House size={24} /></div>
             <div>
-              <h1>ダッシュボード</h1>
-              <p>音声Agentの観測・評価・安全性検証・設定管理</p>
+              <h1>Dashboard</h1>
+              <p>Voice agent observability, evaluation, safety, and configuration</p>
             </div>
           </div>
           <div className="environment">
-            <strong>観測データ</strong>
-            <span>{data.connected ? "Langfuse 接続済み" : "Langfuse 未接続"}</span>
+            <strong>Telemetry</strong>
+            <span>{data.connected ? "Langfuse Connected" : "Langfuse Disconnected"}</span>
           </div>
         </header>
         <div className="content">
@@ -105,23 +131,25 @@ export default function DashboardView({ data }: { data: Data }) {
                     document.cookie = `dashboard_to=${encodeURIComponent(to)}; Path=/; Max-Age=31536000; SameSite=Lax`;
                   }}
                 >
-                  <strong>表示期間（日本時間）</strong>
-                  <label>開始日<input type="date" name="from" required value={from} onChange={event => setFrom(event.target.value)} /></label>
-                  <label>終了日<input type="date" name="to" required value={to} onChange={event => setTo(event.target.value)} /></label>
-                  {invalidRange && <p role="alert">開始日から終了日までを366日以内で選択してください。</p>}
+                  <strong>Date Range (JST)</strong>
+                  <label>Start Date<input type="date" name="from" required value={from} onChange={event => setFrom(event.target.value)} /></label>
+                  <label>End Date<input type="date" name="to" required value={to} onChange={event => setTo(event.target.value)} /></label>
+                  {invalidRange && <p role="alert">Select a valid range within 366 days.</p>}
                   <div className="date-actions">
-                    <button type="button" onClick={() => setOpen(false)}>キャンセル</button>
-                    <button type="submit" disabled={invalidRange}>適用</button>
+                    <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+                    <button type="submit" disabled={invalidRange}>Apply</button>
                   </div>
                 </form>
               )}
             </div>
           </div>
 
-          <section className="metrics metrics-frameless" aria-label="主要指標">
-            {metrics.map(({ label, value, detail, delta }) => (
+          <section className="metrics metrics-frameless" aria-label="Key Metrics">
+            {metrics.map(({ label, value, detail, delta, href }) => (
               <article className="metric-plain" key={label}>
-                <h2>{label}</h2>
+                <h2>
+                  {href ? <Link href={href} style={{ color: "inherit", textDecoration: "none" }}>{label} →</Link> : label}
+                </h2>
                 <div className="metric-plain-row">
                   <div className="metric-value">{value}</div>
                   <span className={`metric-delta ${delta.tone}`}>{delta.text}</span>
@@ -133,11 +161,11 @@ export default function DashboardView({ data }: { data: Data }) {
 
           <div className="panels">
             <section className="card panel">
-              <h2>通常評価スコアの推移</h2>
+              <h2>Evaluation Score Trend</h2>
               {!hasTrendData ? (
-                <p>この期間に評価データはありません。</p>
+                <p>No evaluation data in this date range.</p>
               ) : (
-                <div className="chart" role="img" aria-label="DeepEval の日別平均スコア（今週と先週の比較）">
+                <div className="chart" role="img" aria-label="Daily average DeepEval score (current vs prior week)">
                   <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 600, height: 220 }}>
                     <AreaChart data={data.trend} margin={{ top: 10, right: 18, bottom: 0, left: 0 }}>
                       <CartesianGrid vertical={false} stroke="#e4e4e7" />
@@ -147,7 +175,7 @@ export default function DashboardView({ data }: { data: Data }) {
                       <Legend verticalAlign="top" align="right" />
                       <Area
                         dataKey="prevQuality"
-                        name="先週（比較）"
+                        name="Prior Period"
                         stroke="#ea580c"
                         strokeOpacity={0.32}
                         strokeWidth={2}
@@ -160,7 +188,7 @@ export default function DashboardView({ data }: { data: Data }) {
                       />
                       <Area
                         dataKey="quality"
-                        name="今週（通常評価）"
+                        name="Current Period"
                         stroke="#ea580c"
                         strokeWidth={2.5}
                         fill="#ffedd5"
@@ -176,20 +204,20 @@ export default function DashboardView({ data }: { data: Data }) {
             </section>
 
             <section className="section-flat">
-              <h2>安全性評価の結果</h2>
-              <p className="detail">安全性テストの実データは未接続です。</p>
+              <h2>Safety Evaluation</h2>
+              <p className="detail">Live safety test data is not connected yet.</p>
             </section>
 
             <section className="section-flat panel-full">
               <div className="panel-heading">
-                <h2>最近のセッション</h2>
-                <Link href="/sessions">すべて見る →</Link>
+                <h2>Recent Sessions</h2>
+                <Link href="/sessions">View all →</Link>
               </div>
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      {["セッションID", "日時（JST）", "LLM", "評価スコア", "安全性"].map((label) => (
+                      {["Session ID", "Timestamp (JST)", "Model", "Eval Score", "Safety"].map((label) => (
                         <th key={label} scope="col">{label}</th>
                       ))}
                     </tr>
@@ -201,7 +229,7 @@ export default function DashboardView({ data }: { data: Data }) {
                         <td>{date(time)}</td>
                         <td>{model}</td>
                         <td>{score?.toFixed(2) ?? "N/A"}</td>
-                        <td><span className="status">未取得</span></td>
+                        <td><span className="status">Pending</span></td>
                       </tr>
                     ))}
                   </tbody>

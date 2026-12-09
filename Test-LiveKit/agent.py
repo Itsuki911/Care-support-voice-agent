@@ -57,9 +57,22 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 try:
-    # Pre-import psycopg adapters at module load so entrypoint() does not block the event loop.
+    # Pre-import adapters and warm up SSL/FFT modules at import time so entrypoint()
+    # does not trigger event_loop_blocked warnings during live audio sessions.
     import psycopg.types.net  # noqa: F401
 except ImportError:
+    pass
+
+try:
+    import ssl as _ssl_prewarm
+
+    _ssl_prewarm.get_default_verify_paths()
+except Exception:
+    pass
+
+try:
+    import numpy.fft  # noqa: F401
+except Exception:
     pass
 
 
@@ -286,7 +299,7 @@ def _build_voice_control_config(harness_config: dict) -> VoiceControlConfig:
             harness_config.get("min_endpointing_delay", _env_float_opt("MIN_ENDPOINTING_DELAY", 0.6, low=0.1, high=5.0))
         ),
         max_endpointing_delay_s=float(
-            harness_config.get("max_endpointing_delay", _env_float_opt("MAX_ENDPOINTING_DELAY", 3.0, low=0.5, high=10.0))
+            harness_config.get("max_endpointing_delay", _env_float_opt("MAX_ENDPOINTING_DELAY", 2.0, low=0.5, high=10.0))
         ),
         min_interruption_duration_s=float(
             harness_config.get(
@@ -296,6 +309,12 @@ def _build_voice_control_config(harness_config: dict) -> VoiceControlConfig:
         ),
         min_interruption_words=int(
             harness_config.get("min_interruption_words", _env_int_opt("MIN_INTERRUPTION_WORDS", 2, low=0, high=10))
+        ),
+        interruption_stop_timeout_s=float(
+            harness_config.get(
+                "interruption_stop_timeout",
+                _env_float_opt("INTERRUPTION_STOP_TIMEOUT", 1.0, low=0.1, high=5.0),
+            )
         ),
         false_interruption_timeout_s=float(
             harness_config.get(
@@ -615,6 +634,23 @@ async def entrypoint(ctx: JobContext) -> None:
                 logger.debug("Away check-in reply skipped", exc_info=True)
         loop.create_task(_say_check_in())
 
+    def _handle_interruption_force_stop() -> None:
+        if finalizing or finished or not use_voice:
+            return
+        interrupt_fn = getattr(session, "interrupt", None)
+        if not callable(interrupt_fn):
+            return
+        try:
+            res = interrupt_fn()
+            if asyncio.iscoroutine(res) or isinstance(res, asyncio.Future):
+                asyncio.get_running_loop().create_task(res)
+            logger.info(
+                "Enforced interruption audio stop after %.1fs timeout",
+                voice_control_cfg.interruption_stop_timeout_s,
+            )
+        except Exception:
+            logger.debug("Forced session.interrupt() failed", exc_info=True)
+
     voice_telemetry = VoiceTurnTelemetryTracker(
         trace_provider,
         session_id,
@@ -622,6 +658,7 @@ async def entrypoint(ctx: JobContext) -> None:
         get_user_id=get_memory_user_id,
         get_context_stats=_get_context_stats,
         on_away_detected=_handle_away_check_in if voice_control_cfg.away_check_in_enabled else None,
+        on_interruption_stop_timeout=_handle_interruption_force_stop if use_voice else None,
     )
     voice_telemetry.bind(session)
 
@@ -944,8 +981,14 @@ async def entrypoint(ctx: JobContext) -> None:
             approvals.close()
             try:
                 # The SDK ends its root span AFTER the close event.
-                await session.aclose()
-                monitor.finish(session, reason)
+                try:
+                    await session.aclose()
+                except Exception:
+                    logger.warning("session.aclose() raised during finalize", exc_info=True)
+                try:
+                    monitor.finish(session, reason)
+                except Exception:
+                    logger.warning("monitor.finish() raised during finalize", exc_info=True)
             finally:
                 saved_transcript_path: Path | None = None
                 if confirmed_turns and not os.getenv("PYTEST_CURRENT_TEST"):
@@ -999,8 +1042,8 @@ async def entrypoint(ctx: JobContext) -> None:
                         logger.warning("Failed to close RAG runtime cleanly", exc_info=True)
                 if memory_runtime is not None:
                     try:
-                        if extraction_frequency == "every_response":
-                            submit_conversation_to_memory("session_close")
+                        if extraction_frequency != "disabled":
+                            submit_conversation_to_memory("session_close", final=True)
                         await memory_runtime.close()
                     except Exception:
                         logger.warning("Failed to close memory runtime cleanly", exc_info=True)

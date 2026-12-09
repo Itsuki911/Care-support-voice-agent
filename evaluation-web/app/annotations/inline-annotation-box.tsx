@@ -5,13 +5,24 @@ import { MessageSquarePlus } from "lucide-react";
 import { submitAnnotation } from "./actions";
 import type { AnnotationRecord } from "../trace-session-data";
 
-const PRESET_LABELS = ["回答品質", "音声自然さ", "ツール承認", "根拠・RAG", "言語切替", "要修正", "良好"];
+const PRESET_LABELS = ["Response Quality", "Voice Naturalness", "Tool Approval", "RAG / Grounding", "Language Switching", "Needs Fix", "Good"];
+
+const STATE_OPTIONS = [
+  { value: "未確認", label: "Unreviewed" },
+  { value: "確認中", label: "In Review" },
+  { value: "対応済み", label: "Resolved" },
+  { value: "再検証", label: "Re-verify" },
+];
+
+function stateLabel(s: string): string {
+  return STATE_OPTIONS.find((o) => o.value === s)?.label ?? s;
+}
 
 function formatJst(iso: string | null): string {
   if (!iso) return "N/A";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat("ja-JP", {
+  return new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Tokyo",
     dateStyle: "short",
     timeStyle: "medium",
@@ -30,11 +41,11 @@ export default function InlineAnnotationBox({
   targetType,
   targetId,
   initialItems,
-  title = "アノテーションを追加",
+  title = "Add Annotation",
   hideTargetMeta = false,
 }: Props) {
   const [items, setItems] = useState<AnnotationRecord[]>(initialItems);
-  const [label, setLabel] = useState("回答品質");
+  const [label, setLabel] = useState("Response Quality");
   const [state, setState] = useState("確認中");
   const [manualScore, setManualScore] = useState("");
   const [comment, setComment] = useState("");
@@ -44,7 +55,7 @@ export default function InlineAnnotationBox({
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!comment.trim()) {
-      setMsg("レビューコメントを入力してください。");
+      setMsg("Please enter a review comment.");
       return;
     }
     setSaving(true);
@@ -62,9 +73,9 @@ export default function InlineAnnotationBox({
       setItems((prev) => [created, ...prev]);
       setComment("");
       setManualScore("");
-      setMsg("Supabase にアノテーションを保存しました。");
+      setMsg("Annotation saved.");
     } catch (err) {
-      setMsg(`保存に失敗しました: ${err instanceof Error ? err.message : "不明なエラー"}`);
+      setMsg(`Failed to save: ${err instanceof Error ? err.message : "Unknown error"}`);
     } finally {
       setSaving(false);
     }
@@ -79,14 +90,14 @@ export default function InlineAnnotationBox({
           </strong>
           {!hideTargetMeta && (
             <small className="annotation-target-meta">
-              対象: <code>{targetType}</code> / <code>{targetId}</code>
+              Target: <code>{targetType}</code> / <code>{targetId}</code>
             </small>
           )}
         </div>
 
         <div className="annotation-fields">
           <label className="annotation-field">
-            ラベル
+            Label
             <select value={label} onChange={(e) => setLabel(e.target.value)}>
               {PRESET_LABELS.map((opt) => (
                 <option key={opt} value={opt}>{opt}</option>
@@ -94,22 +105,21 @@ export default function InlineAnnotationBox({
             </select>
           </label>
           <label className="annotation-field">
-            レビュー状態
+            Status
             <select value={state} onChange={(e) => setState(e.target.value)}>
-              <option value="未確認">未確認</option>
-              <option value="確認中">確認中</option>
-              <option value="対応済み">対応済み</option>
-              <option value="再検証">再検証</option>
+              {STATE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
             </select>
           </label>
           <label className="annotation-field">
-            手動スコア（任意 0〜1）
+            Manual Score (0–1, optional)
             <input
               type="number"
               step="0.05"
               min="0"
               max="1"
-              placeholder="例: 0.85"
+              placeholder="e.g. 0.85"
               value={manualScore}
               onChange={(e) => setManualScore(e.target.value)}
               className="annotation-score-input"
@@ -120,13 +130,13 @@ export default function InlineAnnotationBox({
         <div className="annotation-comment-row">
           <input
             type="text"
-            placeholder="気付き・改善メモ・レビューコメントを入力..."
+            placeholder="Write an observation, issue note, or review comment…"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             className="annotation-comment-input"
           />
           <button type="submit" disabled={saving} className="annotation-submit">
-            {saving ? "保存中..." : "この場で保存"}
+            {saving ? "Saving…" : "Save"}
           </button>
         </div>
         {msg && <span className="annotation-msg">{msg}</span>}
@@ -137,9 +147,9 @@ export default function InlineAnnotationBox({
           {items.map((a) => (
             <li key={a.id} className="annotation-item">
               <div className="annotation-item-meta">
-                <span className="status" data-review={a.state}>{a.state}</span>
+                <span className="status" data-review={a.state}>{stateLabel(a.state)}</span>
                 {a.label && <strong>{a.label}</strong>}
-                {a.manual_score !== null && <span>手動スコア: {a.manual_score.toFixed(2)}</span>}
+                {a.manual_score !== null && <span>Manual Score: {a.manual_score.toFixed(2)}</span>}
                 <span className="annotation-item-actor">{a.actor} · {formatJst(a.created_at)} JST</span>
               </div>
               <p className="annotation-item-comment">{a.comment}</p>
@@ -147,7 +157,7 @@ export default function InlineAnnotationBox({
           ))}
         </ul>
       ) : (
-        <p className="annotation-empty">まだアノテーションは登録されていません。</p>
+        <p className="annotation-empty">No annotations recorded yet.</p>
       )}
     </div>
   );

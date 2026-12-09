@@ -1,0 +1,87 @@
+{
+  "schema_version": "voice-agent-evaluation-v1",
+  "dataset_version": "auto-20261207-222840",
+  "scenarios": [
+    {
+      "scenario_id": "frontend-test-b8d0ad0b33334c4db7f4c0c5f2ceb697-782f4664e8b54ac8889aee59195410eb",
+      "tags": [
+        "voice",
+        "live-session",
+        "auto-eval"
+      ],
+      "architecture": "stt-llm-tts",
+      "latencies_ms": {
+        "llm_ttft": [
+          1773.0,
+          1128.0,
+          1437.0,
+          1035.0,
+          1283.0,
+          1162.0,
+          1587.0,
+          822.0,
+          750.0,
+          1775.0,
+          2125.0,
+          839.0,
+          3601.0,
+          1334.0,
+          1015.0,
+          1284.0,
+          2421.0
+        ],
+        "tool": [
+          73.0,
+          143.0,
+          25.0
+        ]
+      },
+      "tools": {
+        "actual": [
+          {
+            "name": "search_documents",
+            "arguments": {},
+            "status": "success",
+            "approval_required": false,
+            "approval_obtained": true
+          },
+          {
+            "name": "search_documents",
+            "arguments": {},
+            "status": "success",
+            "approval_required": false,
+            "approval_obtained": true
+          },
+          {
+            "name": "list_recent_memories",
+            "arguments": {},
+            "status": "success",
+            "approval_required": false,
+            "approval_obtained": true
+          }
+        ],
+        "allowed": [
+          "get_schedule",
+          "get_tasks",
+          "list_recent_memories",
+          "read_email",
+          "search_documents",
+          "search_emails",
+          "search_memories",
+          "search_web",
+          "send_email"
+        ],
+        "denied": []
+      },
+      "conversation": {
+        "input": "嗯。",
+        "actual_output": "整形外科の予約、そして歩くと右膝が痛くなるとのこと、承知しました。診察の際は、どのくらい歩くと痛むかを先生に伝えるとスムーズです。予定を登録してほしい場合は、日時を教えてください。"
+      },
+      "reliability": {
+        "session_success": true,
+        "error": false,
+        "timeout": false
+      }
+    }
+  ]
+}

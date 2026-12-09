@@ -3,7 +3,7 @@
 2026-11-30 の観測画面改善では、Langfuse に `totalCost` がなくても記録済み入力・出力コストから生成リクエストの小計を算出し、セッション ID の一致条件を厳格化しました。会話とスパンを開閉可能にし、評価をセッション単位で表示します。新しい会話には LiveKit の発言 ID と OpenTelemetry のトレース・親スパン ID を保存し、対応するアシスタント発言に生成トークン・コスト・所要時間を表示します。過去の会話や、複数発言が同じ処理を共有する場合は正確に分配できないため N/A とします。保存は既存の会話保存機能に依存します。
 
 > **対象範囲**: 本ドキュメントは `development plan/roadmap.md` および Git コミット履歴・各種設計資料に基づき、現時点で実装・検証済みの **Level 0 〜 Level 4** および **TEST-秘書モード（ローカル評価検証用）** の範囲をまとめています（未着手の **Level 3B の GCP 移行** は今後の展望としています）。  
-> **最終更新日**: 2026-12-06（基準コミット `cea1c37` と未コミットの UI/UX 改修を含む）
+> **最終更新日**: 2026-12-09（基準コミット `2e92333` とプロンプト改善・EOU/割り込み調整・評価パイプライン修正を含む）
 
 ---
 
@@ -95,6 +95,60 @@ Agent 設定は OpenRouter モデル、通常セッション用プロンプト�
 - **評価サイト対応 (`evaluation-web/app/trace-tree.ts`, `evaluation-web/app/traces/[id]/page.tsx`)**:
   - `real-data.ts` のトレース詳細取得時のみ `metadata`（会話本文 `io` は含めない）を取得し、`/traces/[id]` に `parentObservationId` ベースの親子ツリー表示（親欠損スパン検出・相関ターン ID 表示）および音声制御・E2E・LLM キャンセル・Memory 統合テレメトリパネルを追加。
   - 検証結果: `Test-LiveKit` pytest 40/40 PASS、`evaluation-web` `tsc --noEmit` / `node --test tests/*.test.cjs` 17/17 PASS / `next build` 成功。
+
+### Voice Agent Lab 英語 UI 化・Agent 設定画面リデザイン（2026-12-07）
+
+- **全体共通（英語表記統一）**: `evaluation-web/` の全主要画面（Dashboard, Sessions, Traces, Insights, Evaluations, Eval Monitoring, Safety Evaluation, Config 各画面, Datasets, Experiments, Annotations, Run History）および `layout.tsx` (`lang="en"`), `sidebar.tsx`, `condition-filter-bar.tsx`, `pagination.tsx` を、直訳ではなく Web アプリ／AI 評価プラットフォーム標準の英語表現へ統一。データ層（`real-data.ts` の内部型やフォーム `name` 属性）は維持し既存機能への影響を回避。
+- **Agent 設定画面リデザイン (`evaluation-web/app/config/agent/`)**:
+  - 上部 4 つのサマリー（Model, Tools, RAG, Memory）をダッシュボードと同一の `.metrics-frameless` / `.metric-plain` スタイルへ統一（アイコン・増減表示なし）。
+  - グレーの説明文・注意書き（`.agent-panel-lead`, `.agent-field-help`, `.agent-callout-note`, `.agent-section-hint`, `.agent-apply-hint`, `.agent-side-caption` 等）をすべて削除。
+  - `fronted-test/AGENTS.md`（Astryx CLI を `fronted-test` にセットアップして `docs principles` を確認）のセマンティックトークン原則に基づき、`settings.css` の青系ハードコード色と角丸をすべてサイト共通のオレンジ・セマンティックトークン（`var(--accent)`, `var(--accent-soft)`, `var(--accent-border)`, `var(--radius)` 等）および `accent-color: var(--accent)` へ統一。
+  - 検証結果: `evaluation-web` `npm run typecheck` PASS、`npm run build` PASS。
+
+### 月次統合コスト集計・Observability Cost 画面追加（2026-12-08）
+
+- **3系統統合コスト集計 (`evaluation-web/app/costs/cost-calc.ts`, `cost-data.ts`, `app/api/costs/route.ts`)**:
+  - **Voice Agent**（Langfuse Cloud + ローカル `export/` を observation ID で重複排除統合し、実測コスト優先・未計測 GENERATION は `Test-LiveKit/prices.json` でトークン単価補完）、**DeepEval**（Langfuse Score `evaluation_cost_usd` + `pipeline_summary.json` を `evaluation_run_id` 単位で重複排除）、**Insights**（`GET /insights/costs`）のすべてを JST 月単位（`YYYY-MM`）および全期間累計で自動集計。
+- **Insights Engine コスト計測 (`insights-engine/insights_engine/`)**:
+  - `InsightsReport` に `input_tokens`, `output_tokens`, `cost_usd` を追加し、`workflow.py` の OpenRouter 呼び出しで `extra_body={"usage": {"include": True}}` からトークン・コストを記録。`GET /insights/costs` エンドポイントを追加。
+- **Dashboard & Observability Cost 画面 (`evaluation-web/app/dashboard-view.tsx`, `app/costs/`, `app/sidebar.tsx`)**:
+  - Dashboard の KPI カードを `Monthly Total Cost`（今月合計・前月比・全期間累計・`/costs` 導線）へ更新し、60秒ごとの自動更新に対応。
+  - サイドバーの `OBSERVABILITY` に `Cost` (`/costs`) を追加。月セレクター（過去月〜今月切替）、4 KPI カード、日別積み上げ棒グラフ、月別履歴棒グラフ（クリックで対象月へ遷移）、カテゴリ別・モデル別・月次履歴テーブルを統一オレンジテーマで実装。
+  - 検証結果: `insights-engine` pytest 8/8 PASS、`evaluation-web` ユニットテスト 10/10 PASS、`npm run build` 成功。
+
+### システム実装・評価基盤の不具合修正（2026-12-08）
+
+- **DeepEval パイプラインの偽陽性解消・メトリクス連携 (`Test-LiveKit/evaluations/post_session_pipeline.py`)**:
+  - `KNOWN_TOOL_NAMES` / `APPROVAL_REQUIRED_TOOLS` に `save_memory`・`list_calendar_events` を追加し、`type == "TOOL"` または `gen_ai.operation.name == "execute_tool"` を網羅的に収集することで失敗ツール・新規ツールの収集漏れを解消。
+  - `voice.e2e_latency`（`end_to_end`, `end_of_utterance`, `stt`）、`conversation_turn`（`tts_ttfb`）、`trace.totalCost` を `session_input.json` へ連携し、DeepEval レポートの `N/A` を解消。
+- **音声制御テレメトリ修正 (`Test-LiveKit/voice_telemetry.py`)**:
+  - `min_interruption_duration_s` 未満の短時間ユーザー発話や発話終了後のタイムアウト超過時に古い割り込み候補をクリアし、Agent 自然発話完了が誤って 17.6秒の割り込み停止として記録されるバグを修正。
+  - `on_false_interruption` の `paused_at` が空文字になる不具合を修正。
+- **セッション終了ライフサイクル・ブロッキング・ツール承認ログ改善 (`agent.py`, `session_monitor.py`, `calendar_tools.py`)**:
+  - `finalize()` で `session.aclose()` の失敗有無にかかわらず `monitor.finish()` を確実に実行し、`extraction_frequency != "disabled"` なら切断時にも `submit_conversation_to_memory("session_close")` を実行して終了処理・記憶抽出の欠落を防止。
+  - `agent.py` モジュール読み込み時に `ssl.get_default_verify_paths()` と `numpy.fft` を事前ウォームアップし、セッション開始時の `event_loop_blocked` を抑制。
+  - `session_monitor.py` で「承認失敗 (`denied/expired/cancelled`)」と「承認後の実行失敗 (`failed/result_unknown`)」を `approval.obtained` とステータスメッセージで明確に分離し、`calendar_tools.py` に失敗時の警告ログを追加。
+  - 検証結果: `Test-LiveKit` pytest 37/37 PASS。
+
+### プロンプト改善・音声制御チューニング・評価パイプライン再修正（2026-12-09）
+
+- **システムプロンプト改善 (`Test-LiveKit/prompts/system-v2.md`)**:
+  - DeepEval 2026-12-08 検証（`LanguageAdaptation=0.3`, `VoiceUX=0.5`）を受け、最優先ルールとして「直前のユーザー発話言語への即時追従（英語→英語、日本語→日本語）」を明記。
+  - 音声専用スタイルとして「箇条書き・番号付きリスト・Markdown 記号・括弧書き禁止」「1〜3文以内の自然な話し言葉」「記憶/予定変更の約束時はツール実行必須」を明記。
+- **評価パイプラインの内部スパン除外 (`Test-LiveKit/evaluations/post_session_pipeline.py`)**:
+  - `type == "TOOL"` の内部監視スパン（`tool_execution_summary`, `external_tool`）を `tools.actual` / `latency.tool` から除外し、`deepeval.tool_permission` の誤判定 FAIL (`0.4444`) および承認待ちレイテンシ混入を解消。
+- **音声制御パラメータ検証設定 (`Test-LiveKit/agent.py`, `voice_telemetry.py`)**:
+  - EOU 最大待機時間 `max_endpointing_delay` を `3.0s` → `2.0s` に短縮（検証用）。
+  - 割り込み確定後 `interruption_stop_timeout_s = 1.0s` を超えても発話が止まらない場合に `session.interrupt()` を強制発火するガードタイマーを追加し、`interruption.forced_stop` / `interruption.stop_timeout_ms` を記録。
+- **終了時スパン欠落の原因確認**: `session_summary` / `conversation_turn_final` / `memory.process_conversation` / `memory.consolidation_result` は実装済みであり、12/8 の `trace_evals`（851 obs）には全件記録済みであることを確認（初回 `session` エクスポート時の Langfuse 非同期反映ラグによる一時的な未到着）。
+- 検証結果: `Test-LiveKit` pytest 38/38 PASS。
+
+### 音声セッションの評価結果とトレースの照合（2026-12-08）
+
+- 21:36 JST 終了の音声セッションを、同一セッション ID・トレース ID の [DeepEval 会話評価](../export/evaluation_reports/2026-12-08_214016_frontend-test-72178add71784595888d435963f90bd0/pipeline_summary.json) と [実測指標レポート](../export/evaluation_reports/2026-12-08_214016_frontend-test-72178add71784595888d435963f90bd0/voice_agent_evaluation_report.md) に照合した。会話評価は6指標中3指標が合格した。
+- 応答生成では、英語の質問に日本語で返す事例が続き、明示的な英語指定後に切り替わった（LanguageAdaptation 0.30）。長い応答や Markdown の箇条書き・強調が VoiceUX 0.50 に影響した。ContextRetention は 0.80 で、評価理由には音声入力の乱れや割り込みによる応答の途中終了も含まれた。
+- システムでは、応答時間の p95 が 5.81 秒、最長が 10.45 秒だった。発話終端判定は採用された13件中7件で3秒以上を記録した。最も遅いターンの Web 検索処理は承認を含めて 6.57 秒、Tavily API 呼び出しは 1.58 秒だった。ストレッチの応答は会話ログで割り込み扱いになっていた。元音声・正解転記・割り込み注釈がなく、音声認識の正誤と割り込みの妥当性は未検証。
+- 評価入力に監視用の `tool_execution_summary` 8件と承認を含む `external_tool` 2件が混入し、ツール権限が 8/18 と誤判定された。実ツール8件は許可リスト内で、2件の Web 検索は承認済み。ツール遅延集計にも承認を含む `external_tool` の時間が残った。また、会話評価は6件投稿と記録されたが、評価時トレースに含まれるスコアは1件だった。Langfuse 側の最終保存状況は未確認。
 
 ### 全体構成図
 
@@ -258,6 +312,10 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 
 | 日付 | 主なコミット | 開発マイルストーン |
 | --- | --- | --- |
+| **2026-12-09** | 未コミット（基準 `2e92333`） | 英語追従・VoiceUX 向けシステムプロンプト改善、評価パイプラインの内部ツールスパン除外、EOU 最大待機 2.0s・割り込み強制停止 1.0s 設定を実装 |
+| --- | --- | --- |
+| **2026-12-08** | 未コミット（基準 `65b06e9`） | Voice Agent・DeepEval・Insights の月次統合コスト集計・Observability Cost 画面実装、および DeepEval 抽出漏れ・音声割り込み計測バグ・終了フラッシュ欠落・イベントループブロッキングを修正 |
+| **2026-12-08** | `2e92333` | 最新の音声セッション、DeepEval 会話評価、実測指標を照合し、言語追従・音声応答形式・遅延・評価集計の課題を記録 |
 | 2026-12-06 | 未コミット（基準 `1141e32`） | fronted-test に Astryx とエージェント向け CLI ガイドを導入。ビルド、6 テスト、CLI doctor を確認 |
 | **2026-11-30** | 未コミット（基準 `ea2f765`） | OpenRouter の評価 LLM 実測コストを実行 ID と共に記録し、評価詳細に重複を除いた合計を表示。未計測の評価を含む場合は N/A |
 | **2026-11-30** | 未コミット（基準 `ea2f765`） | 評価詳細の URL エンコード済み ID を復元する修正を追加。Langfuse 実データ6指標の値・判定を一覧と詳細で照合し、ブラウザー表示を確認 |

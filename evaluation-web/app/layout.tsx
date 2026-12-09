@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import "./style.css";
 
 export const metadata: Metadata = {
-  title: "ダッシュボード | Voice Agent Lab",
-  description: "音声Agentの評価・観測ダッシュボード",
+  title: "Dashboard | Voice Agent Lab",
+  description: "Voice Agent observability, evaluation, safety testing, and configuration platform",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
-  return <html lang="ja"><body>{children}</body></html>;
+  return <html lang="en"><body>{children}</body></html>;
 }

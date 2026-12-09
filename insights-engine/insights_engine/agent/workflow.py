@@ -174,6 +174,7 @@ class InsightsAgentWorkflow:
             temperature=self.settings.llm_temperature,
             max_tokens=self.settings.llm_max_output_tokens,
             timeout=self.settings.llm_timeout_seconds,
+            extra_body={"usage": {"include": True}},
             default_headers={
                 "X-Title": "Voice Agent Lab Insights",
             },
@@ -221,8 +222,41 @@ class InsightsAgentWorkflow:
         llm_with_tools = base_llm.bind_tools(lc_tools) if hasattr(base_llm, "bind_tools") else base_llm
         max_iterations = max(1, self.settings.llm_max_iterations)
 
+        usage_totals: dict[str, Any] = {
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cost_usd": 0.0,
+            "has_measured_cost": False,
+        }
+
+        def _record_llm_usage(msg: Any) -> None:
+            usage_meta = getattr(msg, "usage_metadata", None)
+            if isinstance(usage_meta, dict):
+                in_tok = usage_meta.get("input_tokens")
+                out_tok = usage_meta.get("output_tokens")
+                if isinstance(in_tok, int) and in_tok > 0:
+                    usage_totals["input_tokens"] += in_tok
+                if isinstance(out_tok, int) and out_tok > 0:
+                    usage_totals["output_tokens"] += out_tok
+            resp_meta = getattr(msg, "response_metadata", None)
+            if isinstance(resp_meta, dict):
+                token_usage = resp_meta.get("token_usage") or resp_meta.get("usage")
+                if isinstance(token_usage, dict):
+                    if not usage_meta:
+                        p_tok = token_usage.get("prompt_tokens") or token_usage.get("input_tokens")
+                        c_tok = token_usage.get("completion_tokens") or token_usage.get("output_tokens")
+                        if isinstance(p_tok, int) and p_tok > 0:
+                            usage_totals["input_tokens"] += p_tok
+                        if isinstance(c_tok, int) and c_tok > 0:
+                            usage_totals["output_tokens"] += c_tok
+                    cost = token_usage.get("cost")
+                    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0:
+                        usage_totals["cost_usd"] += float(cost)
+                        usage_totals["has_measured_cost"] = True
+
         async def investigate_node(state: InsightsAgentState) -> dict[str, Any]:
             response = await llm_with_tools.ainvoke(state["messages"])
+            _record_llm_usage(response)
             return {
                 "messages": [*state["messages"], response],
                 "iterations": state["iterations"] + 1,
@@ -273,6 +307,7 @@ class InsightsAgentWorkflow:
                     warnings.append(f"最大反復回数 ({max_iterations}) に到達したため、取得済み根拠でレポートを生成しました。")
                 final_msgs = [*messages, HumanMessage(content=_SYNTHESIS_INSTRUCTION)]
                 final_resp = await base_llm.ainvoke(final_msgs)
+                _record_llm_usage(final_resp)
                 raw_text = final_resp.content if isinstance(final_resp.content, str) else str(final_resp.content)
 
             try:
@@ -340,6 +375,9 @@ class InsightsAgentWorkflow:
             "設定変更を問題の原因と断定せず、再評価で検証してください。"
         )
 
+        computed_cost: float | None = (
+            round(usage_totals["cost_usd"], 8) if usage_totals["has_measured_cost"] else None
+        )
         return InsightsReport(
             run_id=run_id,
             status="completed" if final_state["status"] == "completed" else "partial",
@@ -352,5 +390,8 @@ class InsightsAgentWorkflow:
             config_drift_note=config_drift_note,
             tool_calls_used=toolbox.calls_used,
             iterations_used=final_state["iterations"],
+            input_tokens=usage_totals["input_tokens"],
+            output_tokens=usage_totals["output_tokens"],
+            cost_usd=computed_cost,
             warnings=final_state["warnings"],
         )

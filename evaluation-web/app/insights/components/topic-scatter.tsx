@@ -40,8 +40,8 @@ export default function TopicScatter({
   if (projection.coordinate_source === "unavailable" || !points.length) {
     return (
       <div className="empty-state">
-        <p><strong>散布図を表示できません（Treemapをご利用ください）</strong></p>
-        <p>{projection.reason || "座標データが利用不可、またはサンプル数が不足しています。"}</p>
+        <p><strong>Scatter plot unavailable (use Treemap)</strong></p>
+        <p>{projection.reason || "Coordinates are unavailable or sample size is insufficient."}</p>
       </div>
     );
   }
@@ -52,7 +52,7 @@ export default function TopicScatter({
 
   const grouped = new Map<string, ScatterPoint[]>();
   for (const pt of filteredPoints) {
-    const key = pt.topic_label || "未割当";
+    const key = pt.topic_label || "Unassigned";
     const list = grouped.get(key) || [];
     list.push(pt);
     grouped.set(key, list);
@@ -65,22 +65,22 @@ export default function TopicScatter({
       <div className="meta-strip" style={{ marginBottom: 8 }}>
         <span className={`badge ${projection.coordinate_source === "native" ? "ok" : "warn"}`}>
           {projection.coordinate_source === "native"
-            ? "座標ソース: Langfuse Native"
-            : "座標ソース: 独自投影 (Embedding + UMAP)"}
+            ? "Coordinates: Langfuse Native"
+            : "Coordinates: Local Projection (Embedding + UMAP)"}
         </span>
         {projection.embedding_model && <span>Embedding: {projection.embedding_model}</span>}
         {projection.sampled && (
           <span className="badge neutral">
-            表示サンプリング: {projection.displayed_points} / {projection.total_points} 件（集計は全件）
+            Sampled display: {projection.displayed_points} / {projection.total_points} (aggregated on all)
           </span>
         )}
       </div>
       {projection.coordinate_source === "local_umap" && (
-        <p style={{ fontSize: 12, color: "#465670", marginBottom: 8 }}>
+        <p style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 8 }}>
           {projection.reason}
         </p>
       )}
-      <div className="chart-box" role="img" aria-label="トピック2次元散布図">
+      <div className="chart-box" role="img" aria-label="2D Topic Scatter Plot">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 640, height: 340 }}>
           <ScatterChart margin={{ top: 10, right: 20, bottom: 10, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -109,7 +109,7 @@ export default function TopicScatter({
                     {pt.summary_excerpt && (
                       <div style={{ marginTop: 4, lineHeight: 1.4 }}>{pt.summary_excerpt}</div>
                     )}
-                    <div style={{ marginTop: 4, color: "#2463eb" }}>クリックして匿名化済み詳細を表示</div>
+                    <div style={{ marginTop: 4, color: "var(--accent)" }}>Click to inspect redacted details</div>
                   </div>
                 );
               }}

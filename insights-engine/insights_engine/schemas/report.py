@@ -81,5 +81,8 @@ class InsightsReport(BaseModel):
     config_drift_note: str | None = None
     tool_calls_used: int = 0
     iterations_used: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float | None = None
     warnings: list[str] = Field(default_factory=list)
     schema_version: str = "1.0.0"

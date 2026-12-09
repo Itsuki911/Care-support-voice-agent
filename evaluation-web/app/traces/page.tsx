@@ -6,7 +6,7 @@ import { getObservations, groupTraces, jst, selectedRange, usd } from "../real-d
 import "../observation-list.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "トレース一覧 | Voice Agent Lab" };
+export const metadata = { title: "Traces | Voice Agent Lab" };
 
 function strParam(value: string | string[] | undefined): string {
   return typeof value === "string" ? value.trim() : "";
@@ -81,17 +81,17 @@ export default async function TracesPage({ searchParams }: { searchParams: Promi
   };
 
   const conditions: ConditionSpec[] = [
-    { type: "dateRange", key: "period", label: "期間", fromParam: "from", toParam: "to" },
-    { type: "select", key: "model", label: "モデル", param: "model", options: modelOptions },
-    { type: "numberRange", key: "cost", label: "計測コスト小計", minParam: "costMin", maxParam: "costMax", step: "0.0001", min: "0", unit: "$", placeholderMin: "例: 0.001", placeholderMax: "例: 0.05" },
+    { type: "dateRange", key: "period", label: "Date Range", fromParam: "from", toParam: "to" },
+    { type: "select", key: "model", label: "Model", param: "model", options: modelOptions },
+    { type: "numberRange", key: "cost", label: "Cost", minParam: "costMin", maxParam: "costMax", step: "0.0001", min: "0", unit: "$", placeholderMin: "e.g. 0.001", placeholderMax: "e.g. 0.05" },
     {
       type: "select",
       key: "error",
-      label: "エラー",
+      label: "Errors",
       param: "error",
       options: [
-        { value: "yes", label: "エラー有" },
-        { value: "no", label: "エラー無" },
+        { value: "yes", label: "Has Errors" },
+        { value: "no", label: "No Errors" },
       ],
     },
   ];
@@ -102,37 +102,37 @@ export default async function TracesPage({ searchParams }: { searchParams: Promi
       <main className="observation-list">
         <header>
           <div>
-            <h1>トレース一覧</h1>
+            <h1>Traces</h1>
           </div>
         </header>
         <div className="content">
-          <section className="filter-toolbar" aria-label="検索条件">
+          <section className="filter-toolbar" aria-label="Search filters">
             <ConditionFilterBar
               actionPath="/traces"
-              searchPlaceholder="キーワードで検索..."
+              searchPlaceholder="Search trace ID, session ID, model, or span..."
               initialValues={activeParams}
               conditions={conditions}
             />
           </section>
           <section className="section-flat">
             <div className="panel-heading">
-              <h2>検索結果</h2>
-              <span>{rows.length} 件</span>
+              <h2>Results</h2>
+              <span>{rows.length} traces</span>
             </div>
             {rows.length === 0 ? (
-              <p>条件に一致するトレースはありません。</p>
+              <p>No traces match the selected filters.</p>
             ) : (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>トレースID</th>
-                      <th>セッションID</th>
-                      <th>開始日時（JST）</th>
-                      <th>モデル</th>
-                      <th>スパン数</th>
-                      <th>計測コスト小計</th>
-                      <th>エラー</th>
+                      <th>Trace ID</th>
+                      <th>Session ID</th>
+                      <th>Timestamp (JST)</th>
+                      <th>Model</th>
+                      <th>Spans</th>
+                      <th>Measured Cost</th>
+                      <th>Errors</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -144,7 +144,7 @@ export default async function TracesPage({ searchParams }: { searchParams: Promi
                         <td>{row.model}</td>
                         <td>{row.items.length}</td>
                         <td>{usd(row.cost)}</td>
-                        <td>{row.errors ? `${row.errors} 件` : "観測エラーなし"}</td>
+                        <td>{row.errors ? `${row.errors} errors` : "None"}</td>
                       </tr>
                     ))}
                   </tbody>

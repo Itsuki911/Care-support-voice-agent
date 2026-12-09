@@ -27,8 +27,8 @@ export default function TopicDetails({
   if (!facetResult) {
     return (
       <section className="card panel">
-        <h2>トピック詳細・関連Trace</h2>
-        <div className="empty-state">Runを選択するとトピック一覧と代表Traceを表示します。</div>
+        <h2>Topic Details &amp; Traces</h2>
+        <div className="empty-state">Select a run to view topics and representative traces.</div>
       </section>
     );
   }
@@ -39,18 +39,18 @@ export default function TopicDetails({
   return (
     <section className="card panel">
       <div className="panel-heading" style={{ marginBottom: 10 }}>
-        <h2>トピック詳細・関連Trace</h2>
+        <h2>Topic Details &amp; Traces</h2>
         {selectedTopicId && (
           <button type="button" className="btn-secondary" onClick={() => onSelectTopic(null)}>
-            選択解除
+            Clear Selection
           </button>
         )}
       </div>
 
       {facetResult.topics.length === 0 ? (
-        <div className="empty-state">{facetResult.scope_note || "トピックがありません。"}</div>
+        <div className="empty-state">{facetResult.scope_note || "No topics available."}</div>
       ) : (
-        <ul className="topic-list" aria-label="トピック一覧">
+        <ul className="topic-list" aria-label="Topics">
           {facetResult.topics.map((topic) => (
             <li key={topic.topic_id}>
               <button
@@ -61,13 +61,13 @@ export default function TopicDetails({
                 <div>
                   <strong>{topic.label}</strong>
                   {topic.description && (
-                    <div style={{ fontSize: 12, color: "#465670", marginTop: 2 }}>
+                    <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
                       {topic.description}
                     </div>
                   )}
                 </div>
                 <span className="badge neutral">
-                  {topic.trace_count}件 ({(topic.ratio * 100).toFixed(1)}%)
+                  {topic.trace_count} ({(topic.ratio * 100).toFixed(1)}%)
                 </span>
               </button>
             </li>
@@ -78,10 +78,10 @@ export default function TopicDetails({
       {selectedTopic && (
         <div style={{ marginTop: 14 }}>
           <h3 style={{ fontSize: 14, margin: "0 0 6px" }}>
-            関連Trace一覧: {selectedTopic.label}
+            Related Traces: {selectedTopic.label}
           </h3>
           {loadingTraces ? (
-            <p className="detail">関連Traceを読み込み中...</p>
+            <p className="detail">Loading related traces…</p>
           ) : tracesPage && tracesPage.items.length > 0 ? (
             <>
               <div className="trace-list">
@@ -97,20 +97,20 @@ export default function TopicDetails({
                         {item.trace_id}
                       </button>
                       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                        {item.pii_redacted && <span className="badge ok">PII匿名化済</span>}
+                        {item.pii_redacted && <span className="badge ok">PII Redacted</span>}
                         <Link href={`/traces/${encodeURIComponent(item.trace_id)}`} style={{ fontSize: 12 }}>
-                          観測スパン →
+                          View Spans →
                         </Link>
                       </div>
                     </div>
-                    <div>{item.summary_anonymized || "（要約なし）"}</div>
+                    <div>{item.summary_anonymized || "(No summary)"}</div>
                   </div>
                 ))}
               </div>
               <div className="pager">
                 <span>
-                  全 {tracesPage.total} 件中 {(tracesPage.page - 1) * tracesPage.limit + 1}–
-                  {Math.min(tracesPage.page * tracesPage.limit, tracesPage.total)} 件
+                  Showing {(tracesPage.page - 1) * tracesPage.limit + 1}–
+                  {Math.min(tracesPage.page * tracesPage.limit, tracesPage.total)} of {tracesPage.total}
                 </span>
                 <div style={{ display: "flex", gap: 6 }}>
                   <button
@@ -119,7 +119,7 @@ export default function TopicDetails({
                     disabled={tracesPage.page <= 1}
                     onClick={() => onChangePage(tracesPage.page - 1)}
                   >
-                    前へ
+                    Previous
                   </button>
                   <button
                     type="button"
@@ -127,37 +127,37 @@ export default function TopicDetails({
                     disabled={tracesPage.page >= totalPages}
                     onClick={() => onChangePage(tracesPage.page + 1)}
                   >
-                    次へ
+                    Next
                   </button>
                 </div>
               </div>
             </>
           ) : (
-            <p className="detail">該当トピックのTraceがありません。</p>
+            <p className="detail">No traces found for this topic.</p>
           )}
         </div>
       )}
 
       {selectedTrace && (
-        <div className="trace-detail-drawer" role="region" aria-label="読み取り専用Trace詳細">
+        <div className="trace-detail-drawer" role="region" aria-label="Read-only Trace Details">
           <div className="panel-heading" style={{ marginBottom: 8 }}>
-            <strong>読み取り専用 Trace 詳細（匿名化済）: {selectedTrace.trace_id}</strong>
+            <strong>Read-only Trace Details (Redacted): {selectedTrace.trace_id}</strong>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <Link href={`/traces/${encodeURIComponent(selectedTrace.trace_id)}`}>
-                実スパン画面へ →
+                Open Spans →
               </Link>
               <button type="button" className="btn-secondary" style={{ padding: "3px 8px", fontSize: 12 }} onClick={onCloseTrace}>
-                閉じる
+                Close
               </button>
             </div>
           </div>
           <div style={{ display: "grid", gap: 6 }}>
             {selectedTrace.facets.map((f) => (
-              <div key={f.facet} style={{ background: "#fff", padding: 8, border: "1px solid #e4e4e7" }}>
-                <div style={{ fontSize: 12, color: "#465670" }}>
-                  <strong>{f.facet.toUpperCase()}</strong> · {f.topic_label || "未割当"} ({f.status})
+              <div key={f.facet} style={{ background: "var(--surface)", padding: 8, border: "1px solid var(--border)" }}>
+                <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                  <strong>{f.facet.toUpperCase()}</strong> · {f.topic_label || "Unassigned"} ({f.status})
                 </div>
-                <div style={{ marginTop: 3 }}>{f.summary_anonymized || "（要約なし）"}</div>
+                <div style={{ marginTop: 3 }}>{f.summary_anonymized || "(No summary)"}</div>
               </div>
             ))}
           </div>

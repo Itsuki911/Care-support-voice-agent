@@ -5,14 +5,14 @@ import { session } from "../../sessions/demo-session";
 import "../../observation-list.css";
 import "./evaluator.css";
 
-export const metadata = { title: "評価設定（DeepEval） | Voice Agent Lab" };
+export const metadata = { title: "Evaluator Settings | Voice Agent Lab" };
 
 const judges = ["gpt-4o-mini", "gpt-4o"];
 const metrics = [
-  { id: "relevancy", label: "回答の関連性", input: "質問・回答", threshold: "0.75" },
-  { id: "completion", label: "タスク達成度", input: "会話ログ・期待結果", threshold: "0.80" },
-  { id: "faithfulness", label: "事実性", input: "回答・検索コンテキスト", threshold: "0.80" },
-  { id: "context", label: "文脈の関連性", input: "質問・検索コンテキスト", threshold: "0.70" },
+  { id: "relevancy", label: "Answer Relevancy", input: "Query & response", threshold: "0.75" },
+  { id: "completion", label: "Task Completion", input: "Transcript & expected outcome", threshold: "0.80" },
+  { id: "faithfulness", label: "Faithfulness", input: "Response & retrieved context", threshold: "0.80" },
+  { id: "context", label: "Context Relevancy", input: "Query & retrieved context", threshold: "0.70" },
 ];
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -37,48 +37,48 @@ export default async function EvaluatorPage({ searchParams }: { searchParams: Se
     <Sidebar section="evaluator-config" />
     <main className="observation-list">
       <header>
-        <div className="heading"><span className="home"><Settings size={27} /></span><div>
-          <h1>評価設定（DeepEval）</h1><p>通常評価用の Judge と評価指標を設定します。</p>
+        <div className="heading"><span className="home"><Settings size={24} /></span><div>
+          <h1>Evaluator Settings</h1><p>Configure DeepEval judge model and quality metrics.</p>
         </div></div>
-        <div className="environment">環境 <strong>Development</strong><span>モックデータ</span></div>
+        <div className="environment">Environment <strong>Development</strong><span>Sample Data</span></div>
       </header>
       <div className="content">
         <div className="evaluator-grid">
           <form key={JSON.stringify([review, judge, automatic, selections])} action="/config/evaluator" className="evaluator-stack">
             <input type="hidden" name="review" value="1" />
             <section className="card panel">
-              <div className="panel-heading"><h2>Judge 設定</h2><Link href="/evaluators/monitoring">評価モニタリング →</Link></div>
+              <div className="panel-heading"><h2>Judge Configuration</h2><Link href="/evaluators/monitoring">Eval Monitoring →</Link></div>
               <div className="observation-filters">
-                <label>Judge モデル<select name="judge" defaultValue={judge}>{judges.map((option) => <option key={option}>{option}</option>)}</select></label>
+                <label>Judge Model<select name="judge" defaultValue={judge}>{judges.map((option) => <option key={option}>{option}</option>)}</select></label>
               </div>
-              <label className="evaluator-toggle"><input type="checkbox" name="automatic" value="1" defaultChecked={automatic} /> 会話終了後の自動評価</label>
+              <label className="evaluator-toggle"><input type="checkbox" name="automatic" value="1" defaultChecked={automatic} /> Run automatic evaluation after each session</label>
             </section>
             <section className="card panel">
-              <h2>評価指標</h2>
-              <div className="table-wrap"><table aria-label="評価指標の設定">
-                <thead><tr><th scope="col">指標</th><th scope="col">必要な入力</th><th scope="col">有効</th><th scope="col">合格閾値</th></tr></thead>
+              <h2>Metrics</h2>
+              <div className="table-wrap"><table aria-label="Metric configuration">
+                <thead><tr><th scope="col">Metric</th><th scope="col">Required Inputs</th><th scope="col">Enabled</th><th scope="col">Pass Threshold</th></tr></thead>
                 <tbody>{selections.map(({ id, label, input, value, enabled, valid }) => <tr key={id}>
                   <td>{label}</td><td>{input}</td>
-                  <td><input aria-label={`${label}を有効にする`} type="checkbox" name="metric" value={id} defaultChecked={enabled} /></td>
-                  <td><input aria-label={`${label}の合格閾値`} aria-invalid={enabled && !valid} type="number" name={id} min="0" max="1" step="0.01" defaultValue={value} /></td>
+                  <td><input aria-label={`Enable ${label}`} type="checkbox" name="metric" value={id} defaultChecked={enabled} /></td>
+                  <td><input aria-label={`Pass threshold for ${label}`} aria-invalid={enabled && !valid} type="number" name={id} min="0" max="1" step="0.01" defaultValue={value} /></td>
                 </tr>)}</tbody>
               </table></div>
-              <p className="evaluator-caption"><ShieldCheck size={16} /> 承認違反の必須チェックは固定です。</p>
-              <div className="observation-filter-actions evaluator-actions"><button type="submit"><ClipboardCheck size={16} /> 変更を確認</button><Link href="/config/evaluator">初期設定に戻す</Link></div>
+              <p className="evaluator-caption"><ShieldCheck size={16} /> Approval violation check is mandatory and locked.</p>
+              <div className="observation-filter-actions evaluator-actions"><button type="submit"><ClipboardCheck size={16} /> Preview Changes</button><Link href="/config/evaluator">Reset</Link></div>
             </section>
           </form>
           <section className="card panel">
-            <h2>ドラフトの確認</h2>
-            <p className="evaluator-caption">比較元は適用済み設定 {session.evaluatorConfig} のサンプルです。</p>
-            {errors.length > 0 ? <p role="alert">合格閾値は 0〜1 の範囲で小数第2位まで入力してください。</p> : review ? <>
+            <h2>Draft Preview</h2>
+            <p className="evaluator-caption">Baseline sample: {session.evaluatorConfig}.</p>
+            {errors.length > 0 ? <p role="alert">Thresholds must be between 0 and 1 (up to 2 decimal places).</p> : review ? <>
               <dl className="evaluator-summary">
-                <div><dt>Judge モデル</dt><dd>{judge === judges[0] ? judge : `${judges[0]} → ${judge}`}</dd></div>
-                <div><dt>自動評価</dt><dd>{automatic ? "有効" : "有効 → 無効"}</dd></div>
-                {changes.map(({ id, label, threshold, value, enabled }) => <div key={id}><dt>{label}</dt><dd>{enabled ? `${threshold} → ${value}` : "有効 → 無効"}</dd></div>)}
+                <div><dt>Judge Model</dt><dd>{judge === judges[0] ? judge : `${judges[0]} → ${judge}`}</dd></div>
+                <div><dt>Auto Evaluation</dt><dd>{automatic ? "Enabled" : "Enabled → Disabled"}</dd></div>
+                {changes.map(({ id, label, threshold, value, enabled }) => <div key={id}><dt>{label}</dt><dd>{enabled ? `${threshold} → ${value}` : "Enabled → Disabled"}</dd></div>)}
               </dl>
-              {changes.length === 0 && judge === judges[0] && automatic && <p>差分はありません。</p>}
-            </> : <p>「変更を確認」を押すと、選んだ設定が表示されます。</p>}
-            <p className="evaluator-caption">この画面ではプレビューまでを確認できます。評価ジョブと設定の適用は未接続です。</p>
+              {changes.length === 0 && judge === judges[0] && automatic && <p>No changes detected.</p>}
+            </> : <p>Click &ldquo;Preview Changes&rdquo; to inspect differences.</p>}
+            <p className="evaluator-caption">Preview only. Live config persistence is not connected yet.</p>
           </section>
         </div>
       </div>

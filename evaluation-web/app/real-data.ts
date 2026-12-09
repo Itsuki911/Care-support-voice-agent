@@ -113,8 +113,9 @@ export async function getScores(range: Range, allTime = false): Promise<Result<S
   }
 }
 export const scoreTrace = (s: Score) => s.subject?.kind === "trace" ? s.subject.id : s.subject?.kind === "observation" ? s.subject.traceId : undefined;
+export const sourceLabel = (s: Source) => s === "ローカル export" ? "Local Export" : s === "取得失敗" ? "Unavailable" : s;
 export const avg = (numbers: number[]) => numbers.length ? numbers.reduce((a, b) => a + b, 0) / numbers.length : null;
-export const jst = (s?: string | null) => s && Number.isFinite(Date.parse(s)) ? new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "medium" }).format(new Date(s)) : "N/A";
+export const jst = (s?: string | null) => s && Number.isFinite(Date.parse(s)) ? new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "medium" }).format(new Date(s)) : "N/A";
 export const period = (range: Range) => {
   const format = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" });
   return `${format.format(range.start)} – ${format.format(new Date(+range.end - 1))} JST`;
