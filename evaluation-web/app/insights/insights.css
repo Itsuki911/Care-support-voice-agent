@@ -2,7 +2,7 @@
 .insights-page .mode-switch {
   display: inline-flex;
   border: 1px solid var(--border-strong, #d4d4d8);
-  background: #ffffff;
+  background: var(--surface, #ffffff);
 }
 .insights-page .mode-switch button {
   border: 0;
@@ -54,7 +54,7 @@
   border: 1px solid var(--border-strong, #d4d4d8);
   border-radius: 0;
   padding: 9px 11px;
-  background: #ffffff;
+  background: var(--surface, #ffffff);
   color: var(--text, #18181b);
   font-size: 13.5px;
   width: 100%;
@@ -111,7 +111,7 @@
   cursor: not-allowed;
 }
 .insights-page .btn-secondary {
-  background: #ffffff;
+  background: var(--surface, #ffffff);
   border-color: var(--border-strong, #d4d4d8);
   color: var(--text, #18181b);
 }
@@ -193,7 +193,7 @@
 }
 .insights-page .review-run-picker select {
   border: 1px solid var(--border-strong, #d4d4d8);
-  background: #ffffff;
+  background: var(--surface, #ffffff);
   color: var(--text, #18181b);
   padding: 7px 10px;
   font-size: 13px;

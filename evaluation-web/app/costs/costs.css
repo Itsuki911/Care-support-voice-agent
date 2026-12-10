@@ -22,8 +22,8 @@
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border, #e4e4e7);
-  border-radius: 8px;
-  background: #ffffff;
+  border-radius: 0;
+  background: var(--surface, #ffffff);
   color: var(--text, #18181b);
   font-size: 13px;
   font-weight: 500;
@@ -38,9 +38,9 @@
 
 .cost-nav-btn:hover:not(:disabled),
 .cost-refresh-btn:hover:not(:disabled) {
-  border-color: #ea580c;
-  background: #fff7ed;
-  color: #c2410c;
+  border-color: var(--accent, #ea580c);
+  background: var(--accent-soft, #fff7ed);
+  color: var(--accent-hover, #c2410c);
 }
 
 .cost-nav-btn:disabled,
@@ -56,9 +56,9 @@
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border, #e4e4e7);
-  border-radius: 8px;
-  background: #ffffff;
-  color: #ea580c;
+  border-radius: 0;
+  background: var(--surface, #ffffff);
+  color: var(--accent, #ea580c);
 }
 
 .cost-month-select-wrap select {

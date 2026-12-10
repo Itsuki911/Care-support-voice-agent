@@ -6,6 +6,7 @@ import {
   Activity, AudioLines, BarChart3, Clock3, Database, DollarSign, FileText, GitCompareArrows,
   House, Menu, MessageCircle, Settings, Shield, SlidersHorizontal, Sparkles, Tag, TrendingUp, X,
 } from "lucide-react";
+import ThemeToggle from "./components/theme-toggle";
 
 const groups = [
   {
@@ -120,7 +121,10 @@ export default function Sidebar({ section }: { section: "dashboard" | "sessions"
           </div>
         ))}
       </nav>
-      <div className="nav-footer"><Settings size={18} /> Settings</div>
+      <div className="nav-footer">
+        <ThemeToggle />
+        <div className="nav-footer-meta"><Settings size={16} /> Settings</div>
+      </div>
     </aside>
   );
 }

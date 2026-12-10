@@ -9,7 +9,7 @@
   padding: 8px 10px;
   border: 1px solid var(--border-strong, #d4d4d8);
   border-radius: 0;
-  background: #ffffff;
+  background: var(--surface, #ffffff);
   color: var(--text, #18181b);
   font: inherit;
 }
@@ -61,7 +61,7 @@
   flex: 1 1 260px;
   padding: 8px 10px;
   border: 1px solid var(--border-strong, #d4d4d8);
-  background: #ffffff;
+  background: var(--surface, #ffffff);
   color: var(--text, #18181b);
   font-size: 13px;
 }
@@ -80,7 +80,7 @@
   gap: 6px;
   padding: 6px 11px;
   border: 1px solid var(--border-strong, #d4d4d8);
-  background: #ffffff;
+  background: var(--surface, #ffffff);
   color: var(--text, #18181b);
   font-size: 12.5px;
   cursor: pointer;
@@ -102,7 +102,7 @@
   z-index: 30;
   min-width: 260px;
   padding: 14px;
-  background: #ffffff;
+  background: var(--surface, #ffffff);
   border: 1px solid var(--border-strong, #d4d4d8);
   box-shadow: 0 8px 24px rgba(24, 24, 27, 0.12);
   display: grid;
@@ -124,7 +124,7 @@
   width: 100%;
   padding: 7px 8px;
   border: 1px solid var(--border-strong, #d4d4d8);
-  background: #ffffff;
+  background: var(--surface, #ffffff);
   color: var(--text, #18181b);
   font-size: 13px;
 }
@@ -154,7 +154,7 @@
 .condition-btn-ghost {
   padding: 7px 11px;
   border: 1px solid var(--border-strong, #d4d4d8);
-  background: #ffffff;
+  background: var(--surface, #ffffff);
   color: var(--text-secondary, #52525b);
   font-size: 12.5px;
   cursor: pointer;
