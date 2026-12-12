@@ -25,7 +25,7 @@ from evaluations.dataset_schema import (
 from evaluations.dataset_storage import (
     BASE_DIR, VERSION_SQL, DriveStorage, cache_audio, connect, get_audio, get_version, load_published, publish,
 )
-from evaluations.dataset_runner import Settings, quote, quote_matches, snapshot, work_one
+from evaluations.dataset_runner import Settings, has_provider_key, quote, quote_matches, snapshot, work_one
 
 load_dotenv(BASE_DIR / ".env", override=False)
 log = logging.getLogger("dataset-studio")
@@ -356,8 +356,8 @@ def approve_cost(run_id: UUID, approval: Approval):
         if run["state"] != "Quoted":
             raise HTTPException(409, "設定を再承認してください。")
         assert_published(version)
-        if not estimate["ready"] or (estimate["items"] and not os.getenv("DATASET_OPENAI_API_KEY")):
-            raise HTTPException(409, "全単価と評価専用のAPI認証を設定してください。")
+        if not estimate["ready"] or (estimate["items"] and not has_provider_key()):
+            raise HTTPException(409, "All unit rates and OPENROUTER_API_KEY (or DATASET_OPENAI_API_KEY) must be configured.")
         rows, _ = load_published(version, DriveStorage(), with_audio=True)
         if not quote_matches(estimate, quote(run["config"], rows)):
             raise HTTPException(409, "料金前提が更新されました。再見積もり・承認してください。")

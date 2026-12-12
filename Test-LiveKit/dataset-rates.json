@@ -1,0 +1,23 @@
+{
+  "currency": "USD",
+  "as_of": "2026-12-12T22:00:00+09:00",
+  "models": {
+    "openai/gpt-4o-mini": { "input": "0.00000015", "output": "0.0000006" },
+    "openai/gpt-4.1-mini": { "input": "0.0000004", "output": "0.0000016" },
+    "anthropic/claude-haiku-5.5": { "input": "0.000001", "output": "0.000005" },
+    "openai/gpt-6-luna": { "input": "0.0000004", "output": "0.0000016" },
+    "google/gemini-2.5-flash": { "input": "0.00000015", "output": "0.0000006" },
+    "qwen/qwen3.8-flash": { "input": "0.0000001", "output": "0.0000004" },
+    "openai/whisper-1": { "second": "0.0001" },
+    "hexgrad/kokoro-82m": { "character": "0.00000099" },
+    "heygen/heygen-voice-1-turbo": { "character": "0.000004" },
+    "fish-audio/drama-3": { "character": "0.00001" },
+    "fish-audio/s2.1-pro": { "character": "0.000015" },
+    "elevenlabs/eleven-flash-v2.5": { "character": "0.00004" },
+    "openai/tts-1": { "character": "0.000015" },
+    "gpt-4o-mini": { "input": "0.00000015", "output": "0.0000006" },
+    "gpt-4.1-mini": { "input": "0.0000004", "output": "0.0000016" },
+    "whisper-1": { "second": "0.0001" },
+    "tts-1": { "character": "0.000015" }
+  }
+}
