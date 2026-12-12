@@ -268,3 +268,117 @@ def test_approvals_budget_and_conversation_history(service, monkeypatch):
     assert stopped["state"] == "Stopped" and stopped["reason"] == "budget"
     assert stopped["usage"] == []
     assert len(calls) == 4
+
+
+def test_build_export_payload_and_write(monkeypatch, tmp_path):
+    from decimal import Decimal
+    from datetime import datetime, timezone
+
+    run_id = uuid4()
+    version_id = uuid4()
+    dataset_id = uuid4()
+    fake_run = {
+        "id": run_id,
+        "version_id": version_id,
+        "state": "Completed",
+        "reason": None,
+        "trace_id": "abc123",
+        "cap": Decimal("1.50000000"),
+        "first_approved_at": datetime(2026, 12, 12, 13, 0, 0, tzinfo=timezone.utc),
+        "second_approved_at": datetime(2026, 12, 12, 13, 1, 0, tzinfo=timezone.utc),
+        "config": {
+            "agent": "care-support",
+            "model": "openai/gpt-4o-mini",
+            "evaluator": "deterministic",
+            "tts": True,
+            "tts_model": "hexgrad/kokoro-82m",
+            "system_prompt": "SECRET_SYSTEM_PROMPT",
+        },
+        "quote": {"currency": "USD", "ready": True, "low": "0.01", "high": "0.20"},
+        "results": [
+            {
+                "conversation_id": "conv-02",
+                "turn_id": "t2",
+                "turn_index": 0,
+                "recognized_text": "こんにちは",
+                "response": "こんにちは！",
+                "tool_calls": [],
+                "expected_response_match": True,
+                "expected_tools_match": None,
+                "judge_pass": None,
+            },
+            {
+                "conversation_id": "conv-01",
+                "turn_id": "t1",
+                "turn_index": 0,
+                "recognized_text": "予約を確認して",
+                "response": "確認します。",
+                "tool_calls": ["lookup_facility"],
+                "expected_response_match": False,
+                "expected_tools_match": True,
+                "judge_pass": None,
+            },
+            {
+                "conversation_id": "conv-01",
+                "metrics": [{"metric": "stt.cer.micro", "raw_value": 0.02}],
+            },
+        ],
+    }
+    fake_version = {
+        "id": version_id,
+        "dataset_id": dataset_id,
+        "name": "general-voice-eval-30",
+        "number": 1,
+        "category": "Voice",
+        "purpose": "dialogue",
+        "language": "ja",
+        "validation": {"status": "PASS", "turns": 2},
+    }
+    fake_usage = [
+        {"component": "STT", "model": "openai/whisper-1", "actual": Decimal("0.0012"), "unconfirmed": None, "unconfirmed_calls": 0},
+        {"component": "Agent LLM", "model": "openai/gpt-4o-mini", "actual": Decimal("0.0005"), "unconfirmed": None, "unconfirmed_calls": 0},
+    ]
+
+    class FakeResult:
+        def __init__(self, row=None, rows=None):
+            self._row = row
+            self._rows = rows
+
+        def fetchone(self):
+            return self._row
+
+        def fetchall(self):
+            return self._rows
+
+    class FakeDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, query, params=None):
+            if "FROM studio_run" in query:
+                return FakeResult(row=fake_run)
+            if "FROM studio_charge" in query:
+                return FakeResult(rows=fake_usage)
+            raise AssertionError(f"Unexpected query: {query}")
+
+    monkeypatch.setenv("DATASET_EXPORT_DIR", str(tmp_path / "dataset_evals"))
+    monkeypatch.setattr(dataset_runner, "connect", lambda: FakeDB())
+
+    out_path = dataset_runner.export_run_result(run_id, fake_version)
+    assert out_path is not None and out_path.exists()
+    assert out_path.parent == tmp_path / "dataset_evals"
+    assert f"general-voice-eval-30_v1_{run_id}.json" in out_path.name
+
+    exported = json.loads(out_path.read_text(encoding="utf-8"))
+    assert exported["state"] == "Completed"
+    assert "system_prompt" not in exported["config"]
+    assert exported["cost"]["actual"] == "0.0017"
+    assert exported["summary"]["completed_turns"] == 2
+    assert exported["summary"]["expected_response_pass"] == 1
+    assert exported["summary"]["expected_response_total"] == 2
+    assert exported["summary"]["expected_tools_pass"] == 1
+    assert exported["summary"]["avg_cer"] == 0.02
+    assert [t["conversation_id"] for t in exported["turn_results"]] == ["conv-01", "conv-02"]

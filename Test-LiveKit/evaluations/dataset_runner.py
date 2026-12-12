@@ -4,13 +4,15 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext
 from contextvars import copy_context
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
+import logging
 import math
 import os
 from pathlib import Path
-from uuid import uuid4
+import re
+from uuid import UUID, uuid4
 
 import httpx
 from psycopg.types.json import Jsonb
@@ -50,6 +52,9 @@ TTS_MODEL_SPECS: dict[str, dict[str, str]] = {
 }
 MAX_TEXT_BYTES = 12_000
 RUNTIME_REVISION = 1
+JST = timezone(timedelta(hours=9))
+DEFAULT_EXPORT_DIR = BASE_DIR.parent / "export" / "dataset_evals"
+logger = logging.getLogger(__name__)
 MOCK_TOOL = {
     "type": "function",
     "function": {
@@ -478,6 +483,150 @@ def execute_run(run, version, rows, audio):
             tracer_provider.shutdown()
 
 
+def _export_dir() -> Path:
+    raw = os.getenv("DATASET_EXPORT_DIR", "").strip()
+    if not raw:
+        return DEFAULT_EXPORT_DIR
+    path = Path(raw)
+    return path if path.is_absolute() else BASE_DIR.parent / path
+
+
+def _safe_slug(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", (name or "dataset").strip()).strip("._-")
+    return (cleaned or "dataset")[:60]
+
+
+def _json_default(value):
+    if isinstance(value, (Decimal, UUID)):
+        return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
+def build_export_payload(run: dict, version: dict | None, usage: list[dict], *, exported_at: datetime | None = None) -> dict:
+    now = exported_at or datetime.now(JST)
+    config = {k: v for k, v in (run.get("config") or {}).items() if k != "system_prompt"}
+    quote_data = run.get("quote") or {}
+    raw_results = run.get("results") or []
+    turn_results = sorted(
+        [r for r in raw_results if isinstance(r, dict) and r.get("turn_id")],
+        key=lambda r: (str(r.get("conversation_id", "")), int(r.get("turn_index") or 0)),
+    )
+    conversation_metrics = [r for r in raw_results if isinstance(r, dict) and r.get("metrics")]
+
+    total_actual = sum((Decimal(str(row["actual"])) for row in usage if row.get("actual") is not None), Decimal(0))
+    has_unconfirmed = any(int(row.get("unconfirmed_calls") or 0) > 0 for row in usage)
+    est_high = quote_data.get("high")
+    difference = (
+        str(total_actual - Decimal(str(est_high)))
+        if run.get("state") in ("Completed", "Stopped", "Failed")
+        and quote_data.get("ready")
+        and est_high is not None
+        and not has_unconfirmed
+        else None
+    )
+
+    resp_evals = [r["expected_response_match"] for r in turn_results if r.get("expected_response_match") is not None]
+    tool_evals = [r["expected_tools_match"] for r in turn_results if r.get("expected_tools_match") is not None]
+    judge_evals = [r["judge_pass"] for r in turn_results if r.get("judge_pass") is not None]
+    cer_values = [
+        float(m["raw_value"])
+        for entry in conversation_metrics
+        for m in (entry.get("metrics") or [])
+        if m.get("metric") == "stt.cer.micro" and m.get("raw_value") is not None
+    ]
+
+    total_turns = None
+    if version:
+        validation = version.get("validation") or {}
+        if isinstance(validation, dict) and validation.get("turns") is not None:
+            total_turns = int(validation["turns"])
+
+    return {
+        "exported_at": now.isoformat(),
+        "run_id": str(run["id"]),
+        "state": run.get("state"),
+        "reason": run.get("reason"),
+        "trace_id": run.get("trace_id"),
+        "dataset": {
+            "dataset_id": str(version["dataset_id"]) if version and version.get("dataset_id") else None,
+            "version_id": str(run.get("version_id")),
+            "name": version.get("name") if version else None,
+            "version": version.get("number") if version else None,
+            "category": version.get("category") if version else config.get("category"),
+            "purpose": version.get("purpose") if version else config.get("purpose"),
+            "language": version.get("language") if version else None,
+        },
+        "timestamps": {
+            "first_approved_at": run.get("first_approved_at"),
+            "second_approved_at": run.get("second_approved_at"),
+        },
+        "config": config,
+        "cost": {
+            "currency": quote_data.get("currency", "USD"),
+            "cap": str(run["cap"]) if run.get("cap") is not None else None,
+            "actual": str(total_actual),
+            "estimated_low": quote_data.get("low"),
+            "estimated_high": est_high,
+            "difference": difference,
+            "usage": [
+                {
+                    "component": row.get("component"),
+                    "model": row.get("model"),
+                    "actual": str(row["actual"]) if row.get("actual") is not None else None,
+                    "unconfirmed": str(row["unconfirmed"]) if row.get("unconfirmed") is not None else None,
+                    "unconfirmed_calls": int(row.get("unconfirmed_calls") or 0),
+                }
+                for row in usage
+            ],
+        },
+        "summary": {
+            "total_turns": total_turns,
+            "completed_turns": len(turn_results),
+            "expected_response_pass": sum(1 for v in resp_evals if v),
+            "expected_response_total": len(resp_evals),
+            "expected_tools_pass": sum(1 for v in tool_evals if v),
+            "expected_tools_total": len(tool_evals),
+            "judge_pass": sum(1 for v in judge_evals if v),
+            "judge_total": len(judge_evals),
+            "avg_cer": round(sum(cer_values) / len(cer_values), 6) if cer_values else None,
+        },
+        "conversation_metrics": conversation_metrics,
+        "turn_results": turn_results,
+    }
+
+
+def export_run_result(run_id, version: dict | None = None) -> Path | None:
+    try:
+        with connect() as db:
+            run = db.execute("SELECT * FROM studio_run WHERE id=%s", (run_id,)).fetchone()
+            if not run:
+                return None
+            if version is None:
+                version = get_version(db, run["version_id"])
+            usage = db.execute(
+                """SELECT component, model, sum(actual) AS actual,
+                          sum(reserved) FILTER (WHERE actual IS NULL) AS unconfirmed,
+                          count(*) FILTER (WHERE actual IS NULL) AS unconfirmed_calls
+                   FROM studio_charge WHERE run_id=%s GROUP BY component, model ORDER BY component, model""",
+                (run_id,),
+            ).fetchall()
+        now = datetime.now(JST)
+        payload = build_export_payload(run, version, usage, exported_at=now)
+        out_dir = _export_dir()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        slug = _safe_slug(version.get("name") if version else "dataset")
+        ver_num = version.get("number") if version and version.get("number") is not None else 0
+        filename = f"{now.strftime('%Y-%m-%d_%H%M%S')}_{slug}_v{ver_num}_{run_id}.json"
+        out_path = out_dir / filename
+        out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default), encoding="utf-8")
+        return out_path
+    except Exception:
+        logger.warning("Failed to export dataset evaluation run %s", run_id, exc_info=True)
+        return None
+
+
 def work_one():
     # セッションロックにより複数プロセスから同じキューを処理しない。
     # プロセスが異常終了した実行は、課金の二重送信を避けて再開しない。
@@ -496,6 +645,7 @@ def work_one():
             """).fetchone()
         if not run:
             return
+        version = None
         try:
             with connect() as db:
                 version = get_version(db, run["version_id"])
@@ -516,3 +666,5 @@ def work_one():
                                   WHEN reason='execution_error' OR reason LIKE 'execution_error:%' THEN 'Failed'
                                   WHEN stop_requested THEN 'Stopped' ELSE 'Completed' END
                               WHERE id=%s""", (run["id"],))
+        finally:
+            export_run_result(run["id"], version)
