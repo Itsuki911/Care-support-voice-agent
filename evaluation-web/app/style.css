@@ -28,7 +28,8 @@
   color: var(--text);
 }
 
-[data-theme="dark"] {
+:root[data-theme="dark"],
+html[data-theme="dark"] {
   color-scheme: dark;
   --bg: #09090b;
   --surface: #111114;
@@ -149,28 +150,39 @@ nav svg { width: 17px; height: 17px; flex: none; }
   font-size: 13px;
   color: var(--text-secondary);
 }
-.theme-toggle-btn {
-  display: flex;
+.theme-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+}
+.theme-seg-btn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--border-strong);
+  gap: 4px;
+  padding: 7px 4px;
+  border: 0;
+  border-right: 1px solid var(--border);
   border-radius: 0;
-  background: var(--surface-subtle);
-  color: var(--text);
-  font-size: 13px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
-.theme-toggle-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+.theme-seg-btn:last-child {
+  border-right: 0;
 }
-.theme-toggle-btn:disabled {
+.theme-seg-btn:hover:not(:disabled) {
+  color: var(--text);
+}
+.theme-seg-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: #ffffff;
+}
+.theme-seg-btn:disabled {
   opacity: 0.6;
   cursor: default;
 }

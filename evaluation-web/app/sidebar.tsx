@@ -90,6 +90,7 @@ export default function Sidebar({ section }: { section: "dashboard" | "sessions"
           <span>Menu</span>
         </button>
       </div>
+      <ThemeToggle />
       <nav aria-label="Main navigation">
         <Link
           className={section === "dashboard" ? "current" : "nav-item"}
@@ -122,7 +123,6 @@ export default function Sidebar({ section }: { section: "dashboard" | "sessions"
         ))}
       </nav>
       <div className="nav-footer">
-        <ThemeToggle />
         <div className="nav-footer-meta"><Settings size={16} /> Settings</div>
       </div>
     </aside>
