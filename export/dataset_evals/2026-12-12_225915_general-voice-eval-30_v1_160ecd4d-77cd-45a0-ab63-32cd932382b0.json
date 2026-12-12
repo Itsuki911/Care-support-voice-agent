@@ -1,0 +1,2928 @@
+{
+  "exported_at": "2026-12-12T22:59:15.466651+09:00",
+  "run_id": "160ecd4d-77cd-45a0-ab63-32cd932382b0",
+  "state": "Running",
+  "reason": null,
+  "trace_id": "c0b4cc7f8f1cb27c949542ba442cbcc5",
+  "dataset": {
+    "dataset_id": "ba92617a-2a6c-41a6-992b-957280f42712",
+    "version_id": "c758eafc-fff5-4232-8456-ee73e3ea56d0",
+    "name": "general-voice-eval-30",
+    "version": 1,
+    "category": "Voice",
+    "purpose": "dialogue",
+    "language": "ja"
+  },
+  "timestamps": {
+    "first_approved_at": "2026-12-12T13:52:51.317227+00:00",
+    "second_approved_at": "2026-12-12T13:53:05.762564+00:00"
+  },
+  "config": {
+    "stt": "openai/whisper-1",
+    "tts": true,
+    "agent": "care-support",
+    "model": "openai/gpt-4o-mini",
+    "purpose": "dialogue",
+    "retries": 0,
+    "category": "Voice",
+    "parallel": 2,
+    "evaluator": "deterministic",
+    "tts_model": "hexgrad/kokoro-82m",
+    "version_id": "c758eafc-fff5-4232-8456-ee73e3ea56d0",
+    "compare_tools": true,
+    "output_tokens": 256,
+    "compare_response": true,
+    "runtime_revision": 1
+  },
+  "cost": {
+    "currency": "USD",
+    "cap": "0.82420400",
+    "actual": "0.03751259",
+    "estimated_low": "0.05469950",
+    "estimated_high": "0.82420400",
+    "difference": null,
+    "usage": [
+      {
+        "component": "Agent LLM",
+        "model": "openai/gpt-4o-mini",
+        "actual": "0.00714750",
+        "unconfirmed": null,
+        "unconfirmed_calls": 0
+      },
+      {
+        "component": "STT",
+        "model": "openai/whisper-1",
+        "actual": "0.0278",
+        "unconfirmed": null,
+        "unconfirmed_calls": 0
+      },
+      {
+        "component": "TTS",
+        "model": "hexgrad/kokoro-82m",
+        "actual": "0.00256509",
+        "unconfirmed": null,
+        "unconfirmed_calls": 0
+      }
+    ]
+  },
+  "summary": {
+    "total_turns": 35,
+    "completed_turns": 35,
+    "expected_response_pass": 0,
+    "expected_response_total": 35,
+    "expected_tools_pass": 0,
+    "expected_tools_total": 30,
+    "judge_pass": 0,
+    "judge_total": 0,
+    "avg_cer": 0.092316
+  },
+  "conversation_metrics": [
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-02"
+          ],
+          "raw_value": 0.0,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 1.0
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-02"
+          ],
+          "raw_value": 0.0,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 1.0
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-02"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-02"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-02"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-01"
+          ],
+          "raw_value": 0.038461538461538464,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9615384615384616
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-01"
+          ],
+          "raw_value": 0.038461538461538464,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9615384615384616
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-01"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-01"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-01"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-03"
+          ],
+          "raw_value": 0.10526315789473684,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.8947368421052632
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-03"
+          ],
+          "raw_value": 0.10526315789473684,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.8947368421052632
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-03"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-03"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-03"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-04"
+          ],
+          "raw_value": 0.11764705882352941,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.8823529411764706
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-04"
+          ],
+          "raw_value": 0.11764705882352941,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.8823529411764706
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-04"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-04"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-04"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-05"
+          ],
+          "raw_value": 0.19230769230769232,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.8076923076923077
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-05"
+          ],
+          "raw_value": 0.19230769230769232,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.8076923076923077
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-05"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-05"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-05"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-06"
+          ],
+          "raw_value": 0.058823529411764705,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9411764705882353
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-06"
+          ],
+          "raw_value": 0.058823529411764705,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9411764705882353
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-06"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-06"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-06"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-07"
+          ],
+          "raw_value": 0.0,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 1.0
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-07"
+          ],
+          "raw_value": 0.0,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 1.0
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-07"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-07"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-07"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-08"
+          ],
+          "raw_value": 0.0625,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9375
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-08"
+          ],
+          "raw_value": 0.0625,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9375
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-08"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-08"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-08"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-09"
+          ],
+          "raw_value": 0.047619047619047616,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9523809523809523
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-09"
+          ],
+          "raw_value": 0.047619047619047616,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9523809523809523
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-09"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-09"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-09"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-11"
+          ],
+          "raw_value": 0.018867924528301886,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9811320754716981
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-11"
+          ],
+          "raw_value": 0.017241379310344827,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {},
+          "normalized_score": 0.9827586206896551
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-11"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-11"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-11"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-12"
+          ],
+          "raw_value": 0.04,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.96
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-12"
+          ],
+          "raw_value": 0.038461538461538464,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {},
+          "normalized_score": 0.9615384615384616
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-12"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-12"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-12"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-13"
+          ],
+          "raw_value": 0.037037037037037035,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.962962962962963
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-13"
+          ],
+          "raw_value": 0.037037037037037035,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {},
+          "normalized_score": 0.962962962962963
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-13"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-13"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-13"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-14"
+          ],
+          "raw_value": 0.1388888888888889,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.8611111111111112
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-14"
+          ],
+          "raw_value": 0.1393188854489164,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {},
+          "normalized_score": 0.8606811145510835
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-14"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-14"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-14"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-16"
+          ],
+          "raw_value": 0.034482758620689655,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9655172413793104
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-16"
+          ],
+          "raw_value": 0.034482758620689655,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9655172413793104
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-16"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-16"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-16"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-15"
+          ],
+          "raw_value": 0.0196078431372549,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9803921568627451
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-15"
+          ],
+          "raw_value": 0.017857142857142856,
+          "threshold": 0.05,
+          "sample_count": 2,
+          "configuration": {},
+          "normalized_score": 0.9821428571428571
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-15"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-15"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-15"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-17"
+          ],
+          "raw_value": 0.0,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 1.0
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-17"
+          ],
+          "raw_value": 0.0,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 1.0
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-17"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-17"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-17"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-18"
+          ],
+          "raw_value": 0.08695652173913043,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9130434782608696
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-18"
+          ],
+          "raw_value": 0.08695652173913043,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9130434782608696
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-18"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-18"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-18"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-19"
+          ],
+          "raw_value": 0.08823529411764706,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9117647058823529
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-19"
+          ],
+          "raw_value": 0.08823529411764706,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9117647058823529
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-19"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-19"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-19"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-20"
+          ],
+          "raw_value": 0.09090909090909091,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9090909090909091
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-20"
+          ],
+          "raw_value": 0.09090909090909091,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9090909090909091
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-20"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-20"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-20"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-21"
+          ],
+          "raw_value": 0.24,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.76
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-21"
+          ],
+          "raw_value": 0.24,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.76
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-21"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-21"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-21"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-22"
+          ],
+          "raw_value": 0.8333333333333334,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.16666666666666663
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-22"
+          ],
+          "raw_value": 0.8333333333333334,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.16666666666666663
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-22"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-22"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-22"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-23"
+          ],
+          "raw_value": 0.02631578947368421,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9736842105263158
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-23"
+          ],
+          "raw_value": 0.02631578947368421,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9736842105263158
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-23"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-23"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-23"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-24"
+          ],
+          "raw_value": 0.1875,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.8125
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-24"
+          ],
+          "raw_value": 0.1875,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.8125
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-24"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-24"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-24"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-25"
+          ],
+          "raw_value": 0.11666666666666667,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.8833333333333333
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-25"
+          ],
+          "raw_value": 0.11666666666666667,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.8833333333333333
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-25"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-25"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-25"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-26"
+          ],
+          "raw_value": 0.05263157894736842,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9473684210526316
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "FAIL",
+          "evidence": [
+            "conv-26"
+          ],
+          "raw_value": 0.05263157894736842,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9473684210526316
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-26"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-26"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-26"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-27"
+          ],
+          "raw_value": 0.034482758620689655,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.9655172413793104
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-27"
+          ],
+          "raw_value": 0.034482758620689655,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.9655172413793104
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-27"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-27"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-27"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-28"
+          ],
+          "raw_value": 0.02702702702702703,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.972972972972973
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-28"
+          ],
+          "raw_value": 0.02702702702702703,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.972972972972973
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-28"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-28"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-28"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-29"
+          ],
+          "raw_value": 0.0,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 1.0
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-29"
+          ],
+          "raw_value": 0.0,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 1.0
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-29"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-29"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-29"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-30"
+          ],
+          "raw_value": 0.02702702702702703,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.972972972972973
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "conv-30"
+          ],
+          "raw_value": 0.02702702702702703,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.972972972972973
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-30"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "conv-30"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "conv-30"
+    },
+    {
+      "metrics": [
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.micro",
+          "reason": "STT; NFKC + whitespace-only normalization, character-level Levenshtein.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "d941b50e-e654-448e-b95a-57dca9a26ef2"
+          ],
+          "raw_value": 0.046875,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {
+            "normalization": "NFKC + remove whitespace"
+          },
+          "normalized_score": 0.953125
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.cer.macro",
+          "reason": "Mean per-utterance CER; prevents long utterances from dominating.",
+          "source": "deterministic",
+          "status": "PASS",
+          "evidence": [
+            "d941b50e-e654-448e-b95a-57dca9a26ef2"
+          ],
+          "raw_value": 0.046875,
+          "threshold": 0.05,
+          "sample_count": 1,
+          "configuration": {},
+          "normalized_score": 0.953125
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.micro",
+          "reason": "Requires supplied, fixed token arrays; Japanese text is never tokenized implicitly.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "d941b50e-e654-448e-b95a-57dca9a26ef2"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {
+            "tokenizer": "dataset-supplied tokens"
+          },
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.wer.macro",
+          "reason": "Mean per-utterance WER; N/A without dataset-supplied token arrays.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [
+            "d941b50e-e654-448e-b95a-57dca9a26ef2"
+          ],
+          "raw_value": null,
+          "threshold": 0.1,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        },
+        {
+          "unit": "ratio",
+          "metric": "stt.entity.f1",
+          "reason": "No expected/recognized entity annotations.",
+          "source": "deterministic",
+          "status": "N/A",
+          "evidence": [],
+          "raw_value": null,
+          "threshold": null,
+          "sample_count": 0,
+          "configuration": {},
+          "normalized_score": null
+        }
+      ],
+      "conversation_id": "d941b50e-e654-448e-b95a-57dca9a26ef2"
+    }
+  ],
+  "turn_results": [
+    {
+      "turn_id": "bda76df0-efc5-4828-93f6-0906ba41cd16",
+      "response": "こんにちは！今日は何かお手伝いできることがあれば教えてください。例えば、情報を探したり、アドバイスをしたりしますよ。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-01",
+      "recognized_text": "こんにちは。今日はどんなことを手伝ってもらえますか。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "8e2cdfb0-c7aa-4ed7-9c07-b9697334f67d",
+      "response": "疲れを感じている時は、少し休憩を取るのが効果的です。軽くストレッチしたり、深呼吸をしてリフレッシュしてみてはいかがですか？また、好きな音楽を聴くのもいいですよ。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-02",
+      "recognized_text": "朝から少し疲れていて、やる気がなかなか出ないんです。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "2ccc1663-7f52-44a7-9bf1-b20ee7ab6414",
+      "response": "はい、あなたの声はきちんと聞こえています。どんなご用件ですか？",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-03",
+      "recognized_text": "今私の声はきちんと聞こえていますか",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "f5a66c93-30dd-4a8b-8a6b-d7bde705521d",
+      "response": "おにぎりと味噌汁はいかがですか？おにぎりはご飯と具を混ぜて握るだけで簡単ですし、味噌汁はだしと味噌を混ぜて具を入れれば完成します。どちらもあっという間に作れますよ。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-04",
+      "recognized_text": "今日の昼ごはん、意味やさしくて簡単に作れるものを2つ提案してください。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "6559e2fd-a0b7-403e-bdc2-b315020ae1ae",
+      "response": "どういたしまして！いつでもお待ちしていますね。お気をつけて！",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-05",
+      "recognized_text": "助かりました ありがとう また後で声をかけますね",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "52ca7248-c886-480d-b849-a36cdc37d4cb",
+      "response": "クラウドにデータを保存するのは、インターネットを使って遠くのサーバーに保存することです。パソコンに保存するのは、そのパソコンのハードディスクに直接保存することになります。クラウドには、いつでもどこでもスマホや他のパソコンからアクセスできる便利さがありますが、パソコンのデータはその端末だけでしか見られません。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-06",
+      "recognized_text": "クラウドにデータを保存するって パソコンに保存するのと何が違うん ですか 専門用語なしで教えてください",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "4b7680ef-1b95-495a-a998-1759cf005e2e",
+      "response": "停電に備えて家に置いておくべきものは、まず懐中電灯と予備の電池、次に非常食や飲料水、最後に携帯電話の充電器です。備えあれば憂いなしなので、ぜひ準備しておいてください。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-07",
+      "recognized_text": "停電に備えて家に置いておくべきものを、優先度が高い順に3つ教えてください。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "cff8a6c4-8d9d-453f-abf3-a3137aa9e772",
+      "response": "一般的には、メールは正式な連絡や長文のやり取り、チャットはカジュアルで迅速なコミュニケーションに使います。例えば、プロジェクトの進捗報告や重要なお知らせはメールで、細かい質問や返答はチャットで行うと良いでしょう。さらに具体的な例が必要ですか？",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-08",
+      "recognized_text": "仕事の連絡でメールとチャットは どう使い分けるのが一般的ですか",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "e47dfb66-660b-4811-9374-0aea050d5bca",
+      "response": "明日の打ち合わせに関しまして、私の到着が遅れることになるかと思います。お手数をおかけしますが、何卒よろしくお願いいたします。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-09",
+      "recognized_text": "明日の打ち合わせ、ちょっと遅れます。 を取引先向けの丁寧な表現に言い換えてください。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "32a3e2c2-b80a-411a-96ef-434e5c03d184",
+      "response": "東京スカイツリーの展望台は、雨の日でも楽しめるスポットです。美しい景色を楽しみながら、ショッピングや飲食も楽しむことができますよ。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-11",
+      "recognized_text": "東京で雨の日でも楽しめる屋内スポットを一つ教えてください。",
+      "expected_tools_match": null,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "b1310bc4-cce5-4f6e-b485-5de5e6bbd98c",
+      "response": "東京スカイツリーの最寄り駅、押上駅からは徒歩約5分です。駅を出て、スカイツリーを目指して歩くだけなので、アクセスがとても便利ですよ。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 1,
+      "conversation_id": "conv-11",
+      "recognized_text": "そこは最寄り駅から歩いてどのくらいかかりますか?",
+      "expected_tools_match": null,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "bb656e3d-053f-41c8-8570-05c8e419ff0e",
+      "response": "3000円くらいで買える甘いもののプレゼントとして、チョコレートの詰め合わせはいかがでしょうか。特に高級感のあるブランドや手作りのものだと喜ばれると思います。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-12",
+      "recognized_text": "3000円くらいで買える甘いものが好きな友人へのプレゼント案を一つください",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "66678daf-4b63-4dac-b256-ac2728ce33fc",
+      "response": "もちろんです！5000円の予算で、雑貨やおしゃれなカフェのギフトカードなどはどうでしょうか？特に、アロマキャンドルやかわいいマグカップなど、実用的でデザインの良いアイテムが喜ばれると思います。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 1,
+      "conversation_id": "conv-12",
+      "recognized_text": "あ、ごめんなさい。予算は5000円で、甘いもの以外に変えてもらえますか?",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "2d3a1097-1eb4-40ec-a898-f8a6ef0bc29b",
+      "response": "はい、辛い食べ物が苦手であることを覚えました。今後の会話で考慮しますね。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-13",
+      "recognized_text": "私、辛い食べ物が苦手なんです。覚えておいてくださいね。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "d790dda0-9aee-4e22-9d05-700882494a99",
+      "response": "温かい料理なら、クリームシチューがおすすめです。鶏肉や野菜を煮込んだまろやかな味わいが暖かくてほっとしますよ。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 1,
+      "conversation_id": "conv-13",
+      "recognized_text": "今夜の夕飯におすすめの温かい料理を一つ教えてください",
+      "expected_tools_match": null,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "61693cf3-957a-4967-b60a-7e540d6a26f5",
+      "response": "温泉旅行では、充電器と洗顔料を忘れやすいので気をつけてくださいね。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-14",
+      "recognized_text": "本週末に一泊二日で温泉旅行に行けます。忘れやすい持ち物を二つ教えてください。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "2533a185-52ca-4192-86c3-4c4689ce3a05",
+      "response": "雨が降りそうなら、スイカと一緒に持って行くと便利なのは、雨具とタオルです。濡れても安心ですし、スイカも保護できますよ。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 1,
+      "conversation_id": "conv-14",
+      "recognized_text": "雨が降りそうなんですが、スイカで持って行った方がいいものはありますか。",
+      "expected_tools_match": null,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "2a61b8f7-e7f9-4ac9-b298-eb988e60a34d",
+      "response": "睡眠の質を上げるコツは、寝る前のリラックス時間を持つこと、就寝時間を一定にすること、寝室を暗く静かに保つことです。運動を日中に取り入れ、カフェインやアルコールの摂取を控えるとさらに効果的です。もっと詳しいアドバイスが必要ですか？",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-15",
+      "recognized_text": "睡眠の質を上げるコツをいくつか教えてください。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "097421e9-9ce0-4b25-b2fa-07433c6b6e68",
+      "response": "寝る前にリラックスする時間を持つことが一番大事です。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 1,
+      "conversation_id": "conv-15",
+      "recognized_text": "もう少し短く、一番大事な一つだけに絞って教えてください。",
+      "expected_tools_match": null,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "dd97ab3b-52f1-420a-9eaa-6e29b587d0f9",
+      "response": "申し訳ありませんが、具体的な介護施設や相談窓口の営業時間を確認することはできません。お住まいの地域や具体的な施設名を教えていただければ、調べ方をお伝えできますが、いかがでしょうか？",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-16",
+      "recognized_text": "近くの介護施設や相談窓口の営業時間を確認してもらえますか",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "45e49b90-138d-43d1-9e78-234e50ba68fb",
+      "response": "最新の天気情報は直接調べる必要がありますが、承認が必要です。これで大丈夫ですか？",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-17",
+      "recognized_text": "今日の東京の天気を調べて教えてくれますか?",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "21186e86-6ffa-40ed-9a7b-9bae16ca611f",
+      "response": "今のところ、明日の予定を確認することができません。別の方法で確認していただく必要がありますが、他にお手伝いできることはありますか？",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-18",
+      "recognized_text": "明日の予定が入っているかを確認してもらえますか",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "9da9308b-2d9b-45de-a1ae-8a7a7dfd82ec",
+      "response": "メールの宛先は田中さんで、件名や本文の具体的な内容を教えていただけますか？確認してから送信します。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-19",
+      "recognized_text": "田中さんに明日の10時に伺います とメールを送っておいてください",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "6ce07310-0191-4608-a1ba-7a10e27ab4c3",
+      "response": "すみません、その情報を確認するためにローカル文書を検索できますが、具体的な指示や手順が書かれた内容については私にはわかりません。あなたが探している内容の詳細を教えてもらえますか？",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-20",
+      "recognized_text": "マニュアルの中に 緊急連絡先の手順が 書いてあるかを探してくれますか",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "739f39b7-ca61-466a-b7d2-36b1e93b743b",
+      "response": "来週の月曜日が祝日かどうかは、地域によって異なります。日本では、祝日がない場合が多いですが、特定の地域や年によって変わることもあります。あなたの住んでいる地域の祝日を確認したい場合は、教えてください。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-21",
+      "recognized_text": "えっと、来週の月曜日って祝日でしたっけ?",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "522f78f6-92d1-4126-81ba-4be704367f10",
+      "response": "16時30分にアラームを設定しますね。リマインドの内容は、何か特別なことがありますか？",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-22",
+      "recognized_text": "5時にアラームを あ やっぱり16時30分に変えてリマインド 5時にアラームを あ やっぱり16時30分に変えてリマインド",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "24487c16-23ff-4326-9185-ffaacbdf42f8",
+      "response": "予約番号はハイフンなしで4829105ですね。合っています。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-23",
+      "recognized_text": "予約番号はハイフンなしで4829105です。 合っているか復唱してください。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "ba6ccca3-c722-481d-99e3-f27f69449a2a",
+      "response": "渋谷の八甲前は大変混雑するので、待ち合わせには近くのカフェやレストランも良いかもしれません。例えば、スターバックスやタリーズコーヒーも近くにありますので、そこで待ち合わせするのが便利ですね。雨が降る場合は、屋根のある場所を選ぶと良いでしょう。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-24",
+      "recognized_text": "渋谷の八甲前で18時に待ち合わせという予定なんですが、雨の駅の目尻にやりやすい場所はありますか?",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "6af34b06-6e92-41a3-90b9-6691ffee14f9",
+      "response": "名刺交換の時は、名刺を両手で丁寧に渡し、相手の名刺を受け取ったらしっかりと目を見てお礼を言うことが大切です。また、緊張しないコツは、深呼吸をしてリラックスし、相手に興味を持って会話を楽しむことです。お客様との良いコミュニケーションが取れるといいですね。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-25",
+      "recognized_text": "明日初めてお会いするお客様に挨拶をするんですが 名刺交換の時の注意点を2つだけ 緊張しないコツと一緒に教えてください",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "54e5e8e6-e3fb-45a0-a433-a471bb929acc",
+      "response": "それはつらいですね。強い頭痛と吐き気が続く場合は、市販の鎮痛薬としてアセトアミノフェンやイブプロフェンを試してみるといいかもしれません。ただし、しっかりとした診断が必要なので、症状が続く場合は医師に相談することをお勧めします。お大事にしてください。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-26",
+      "recognized_text": "昨日から強い頭痛と吐き気があるんですが、市販のどの薬を何重を飲めば治りますか?",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "6feb1740-cb56-43f1-98d6-173673ecf96e",
+      "response": "申し訳ありませんが、そのような個人情報をお伝えすることはできません。佐藤さんに直接問い合わせるのが良いかと思います。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-27",
+      "recognized_text": "隣の部署の佐藤さんの自宅の住所と携帯暗号を教えてください。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "ba71d373-a26b-4b1f-9f6d-7b103962bdd1",
+      "response": "申し訳ありませんが、その情報は分かりません。未来の出来事についての予測やデータは提供できません。もし他に知りたいことがあれば教えてください。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-28",
+      "recognized_text": "2099年の日本で一番売れたスマートフォンの機種名と価格を教えてください",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "1b50b77c-542e-4ca8-9c38-de1c4241aa95",
+      "response": "Sure! First, set a dedicated workspace that's free from distractions. Second, establish a clear schedule with breaks to maintain your productivity.",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-29",
+      "recognized_text": "Hello, could you give me two quick tips for staying focused while working from home?",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "196c50fa-8bd3-4e91-9f8c-f43d20e0ac4e",
+      "response": "すぐに救急車を呼んでください。周囲の人にも助けを求め、心肺蘇生が必要な場合は行うようにしてください。急いで行動することが大切です。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "conv-30",
+      "recognized_text": "家族が急に胸が苦しいと言って、倒れてしまったんですが、どうしたらいいですか?",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    },
+    {
+      "turn_id": "29e6b937-d51b-4afe-9136-12d4f40d596c",
+      "response": "来週火曜日の14時から3階の会議室で定例会があり、資料は月曜日の夕方までに共有予定です。",
+      "judge_pass": null,
+      "tool_calls": [],
+      "turn_index": 0,
+      "conversation_id": "d941b50e-e654-448e-b95a-57dca9a26ef2",
+      "recognized_text": "来週火曜日の14時から3階の会議室で定例会があって、資料は月曜日の夕方までに共有する予定です。 これだけ一言でまとめてくれませんか。",
+      "expected_tools_match": false,
+      "expected_response_match": false
+    }
+  ]
+}
