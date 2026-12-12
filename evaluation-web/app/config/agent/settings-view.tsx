@@ -728,8 +728,11 @@ export default function AgentSettings({ settings, comparisons, memory }: Props) 
                           name="tts_voice"
                           maxLength={150}
                           defaultValue={settings.harness.tts_voice}
-                          placeholder="voice-id"
+                          placeholder="2b568345-1d48-4047-b25f-7baccf842eb0"
                         />
+                        <span className="agent-field-hint">
+                          Cartesia Sonic 3 JA: <code>2b568345-1d48-4047-b25f-7baccf842eb0</code> (Woman) / <code>e8a863c6-22c7-4671-86ca-91cacffc038d</code> (Man)
+                        </span>
                       </div>
                     </div>
                   </div>

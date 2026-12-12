@@ -414,7 +414,7 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 - **評価の公平性・忠実性強化**: `EVAL_JUDGE_MODEL=qwen/qwen3.8-flash` で採点 Judge を固定化。`agent.py` が `function_tools_executed` の実行結果をローカル限定（Git 除外）で保存し DeepEval の `context` へ渡すことで Web 検索・Memory・RAG 回答の根拠検証を可能化。自由会話での `tools.expected` 未定義時は `N/A` とし、Web 検索遅延は承認待ちを除いた `web_search.tavily` 実時間で集計。
 - **コスト計測と UX 改善**: `prices.json` / `trace_export.py` のキャッシュトークンフォールバック対応に加え、会話終了後の記憶保存ワーカー完了時に `memory_saved` イベントをブラウザへ通知し、画面上に保存完了（新規・更新・削除件数）を表示。
 - **判明した次フェーズの課題**:
-  1. 音声セッションでは TTS（`fishaudio/s2.1-pro`、平均 `1.91〜1.97 s` / 最大 `5.02 s`、2026-12-06 実測では平均 `7.26 s` / 最大 `30.62 s`）も LLM と並ぶ遅延要因のため、低遅延 TTS の比較検証が必要。
+  1. 音声セッションでは TTS（`fishaudio/s2.1-pro`、平均 `1.91〜1.97 s` / 最大 `5.02 s`、2026-12-06 実測では平均 `7.26 s` / 最大 `30.62 s`）が主要遅延要因だったため、2026-12-12 に LiveKit Inference ネイティブ対応・超低遅延かつ流暢な日本語対話モデル **`cartesia/sonic-3`**（音声 ID `2b568345-1d48-4047-b25f-7baccf842eb0` / Japanese Woman Conversational）へ切り替えました。
   2. セッション開始時にプロンプトへ自動注入した直近記憶（`memory.prompt_injection`）もローカルの `tool_results` / `injected_memories` として評価器へ渡すことで、DeepEval の根拠照合精度をさらに向上可能。
 
 ### サイクル 5: 2026-12-06 セッションエクスポート解析と再発防止修正
