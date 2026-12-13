@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, FileSearch, FolderOpen, Globe, Loader2, Search, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, FileSearch, FolderOpen, Globe, Loader2, Search, Sparkles, Upload } from "lucide-react";
 import {
   errorText,
   studio,
@@ -121,6 +121,7 @@ export default function Importer({
   const [newPurpose, setNewPurpose] = useState(purpose);
   const [newLanguage, setNewLanguage] = useState("ja");
   const [newConsent, setNewConsent] = useState(false);
+  const [autoFillNote, setAutoFillNote] = useState("");
   const [createdDraftId, setCreatedDraftId] = useState<string | null>(null);
 
   // Local folder state
@@ -322,6 +323,102 @@ export default function Importer({
     }
   }
 
+  function autoFillSettings() {
+    if (!inspection) return;
+    const mapping = inspection.mapping;
+    const preview = inspection.preview || [];
+    const reasons: string[] = [];
+
+    // 1. Category (Voice vs Text)
+    const audioCol = mapping.audio;
+    const hasAudioInPreview = Boolean(
+      audioCol &&
+        preview.some((row) => {
+          const val = row[audioCol] || "";
+          return (
+            val.includes("音声バイナリ") ||
+            /\.(wav|mp3|flac|ogg|webm|mp4|m4a)$/i.test(val.trim())
+          );
+        }),
+    );
+    const detectedCategory: "Voice" | "Text" =
+      audioCol || hasAudioInPreview || (mode === "folder" && audioFiles.length > 0) ? "Voice" : "Text";
+    reasons.push(detectedCategory === "Voice" ? "audio column detected" : "no audio column");
+
+    // 2. Evaluation Purpose
+    const hasTools = Boolean(
+      mapping.expected_tool_calls && preview.some((row) => Boolean((row[mapping.expected_tool_calls] || "").trim())),
+    );
+    const hasExpectedOutput = Boolean(
+      mapping.expected_output && preview.some((row) => Boolean((row[mapping.expected_output] || "").trim())),
+    );
+    const hasMultiTurn = Boolean(
+      mapping.turn_index && preview.some((row) => Number(row[mapping.turn_index]) > 0),
+    );
+    let detectedPurpose = "dialogue";
+    if (hasTools) {
+      detectedPurpose = "task";
+      reasons.push("tool calls column present");
+    } else if (hasExpectedOutput && !hasMultiTurn) {
+      detectedPurpose = "response";
+      reasons.push("expected output present");
+    } else if (detectedCategory === "Voice" && !hasExpectedOutput && !hasMultiTurn) {
+      detectedPurpose = "stt";
+      reasons.push("audio + transcript only -> STT");
+    } else {
+      detectedPurpose = "dialogue";
+    }
+
+    // 3. Language
+    let detectedLang = "";
+    const langCol = mapping.language;
+    if (langCol) {
+      const firstLang = preview.map((r) => (r[langCol] || "").trim()).find(Boolean);
+      if (firstLang && firstLang.length <= 20) detectedLang = firstLang;
+    }
+    if (!detectedLang) {
+      const textCol = mapping.reference_text || inspection.columns[0];
+      const sampleText = preview.map((r) => (textCol ? r[textCol] || "" : "")).join(" ");
+      if (/[\u3040-\u30ff]/.test(sampleText)) {
+        detectedLang = "ja";
+        reasons.push("Japanese script detected");
+      } else if (/[\uac00-\ud7af]/.test(sampleText)) {
+        detectedLang = "ko";
+      } else if (/[\u4e00-\u9fff]/.test(sampleText)) {
+        detectedLang = "zh";
+      } else if (/[A-Za-z]{3,}/.test(sampleText)) {
+        detectedLang = "en";
+        reasons.push("English text detected");
+      } else {
+        detectedLang = newLanguage || "ja";
+      }
+    }
+
+    // 4. Dataset Name
+    let detectedName = datasetName.trim();
+    if (!detectedName) {
+      if (mode === "huggingface" && hfInfo) {
+        const base = hfInfo.repo_id.replace("/", "-");
+        const suffix = hfSplit && hfSplit !== "train" ? `-${hfSplit}` : "";
+        detectedName = `${base}${suffix}`.slice(0, 120);
+      } else if (folderName) {
+        detectedName = folderName.slice(0, 120);
+      } else if (selectedDataPath) {
+        detectedName = selectedDataPath.replace(/\.[^.]+$/, "").replace(/[\\/]/g, "-").slice(0, 120);
+      } else {
+        detectedName = `imported-${detectedCategory.toLowerCase()}-dataset`;
+      }
+    }
+
+    setDatasetName(detectedName);
+    setNewCategory(detectedCategory);
+    setNewPurpose(detectedPurpose);
+    setNewLanguage(detectedLang);
+    setAutoFillNote(
+      `Auto-filled: ${detectedCategory} · ${detectedPurpose} · ${detectedLang} (${reasons.join(", ")})`,
+    );
+  }
+
   async function applyImport() {
     if (!inspection) return;
     if (isCreateMode) {
@@ -412,6 +509,13 @@ export default function Importer({
   if (activeCategory === "Voice") requiredFields.add("audio");
   if (activePurpose === "response") requiredFields.add("expected_output");
   if (activePurpose === "task") requiredFields.add("expected_tool_calls");
+
+  const missingRequired = inspection
+    ? Array.from(requiredFields).filter((field) => !inspection.mapping[field])
+    : [];
+  const needsConsent = isCreateMode && newCategory === "Voice" && !newConsent;
+  const needsName = isCreateMode && !datasetName.trim();
+  const canImport = Boolean(inspection) && missingRequired.length === 0 && !needsConsent && !needsName;
 
   return (
     <section className="card panel">
@@ -706,6 +810,45 @@ export default function Importer({
         {inspection && (
           <>
             <h3 style={{ marginTop: 14 }}>Column Mapping</h3>
+            {missingRequired.length > 0 ? (
+              <div role="alert" className="studio-readiness blocked">
+                <AlertTriangle size={16} />
+                <div>
+                  <strong>Cannot Import — Missing Required Columns</strong>
+                  <p className="detail" style={{ marginTop: 2 }}>
+                    Map the following required field(s):{" "}
+                    <code>{missingRequired.join(", ")}</code>.
+                    {missingRequired.includes("audio")
+                      ? " If this dataset has no audio column, switch Category to Text below."
+                      : ""}
+                  </p>
+                </div>
+              </div>
+            ) : needsConsent || needsName ? (
+              <div role="status" className="studio-readiness warn">
+                <AlertTriangle size={16} />
+                <div>
+                  <strong>Mapping OK — Complete Dataset Settings Below</strong>
+                  <p className="detail" style={{ marginTop: 2 }}>
+                    All required columns ({Array.from(requiredFields).join(", ")}) are mapped. Remaining{" "}
+                    <code>Unmapped</code> fields are optional or auto-generated.
+                    {needsName ? " Enter a Dataset Name." : ""}
+                    {needsConsent ? " Check the consent confirmation below to enable import." : ""}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div role="status" className="studio-readiness ready">
+                <CheckCircle2 size={16} />
+                <div>
+                  <strong>Ready to Import</strong>
+                  <p className="detail" style={{ marginTop: 2 }}>
+                    All required columns ({Array.from(requiredFields).join(", ")}) are mapped and valid. Remaining{" "}
+                    <code>Unmapped</code> fields are optional or auto-generated, so you can safely proceed.
+                  </p>
+                </div>
+              </div>
+            )}
             <div className="studio-fields">
               {Object.entries(inspection.mapping).map(([field, column]) => {
                 const isRequired = requiredFields.has(field);
@@ -769,7 +912,21 @@ export default function Importer({
             </div>
             {isCreateMode && (
               <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
-                <h3>Dataset Settings</h3>
+                <div className="panel-heading" style={{ marginBottom: 10 }}>
+                  <h3 style={{ margin: 0 }}>Dataset Settings</h3>
+                  <button
+                    type="button"
+                    className="studio-btn accent-outline sm"
+                    onClick={autoFillSettings}
+                  >
+                    <Sparkles size={13} /> Auto-fill Settings
+                  </button>
+                </div>
+                {autoFillNote && (
+                  <p className="detail" style={{ marginBottom: 10, color: "var(--accent-hover)" }}>
+                    {autoFillNote}
+                  </p>
+                )}
                 <div className="studio-fields">
                   <label>
                     Dataset Name
@@ -834,7 +991,7 @@ export default function Importer({
               </div>
             )}
             <div className="studio-actions">
-              <button type="button" className="studio-btn primary" onClick={applyImport}>
+              <button type="button" className="studio-btn primary" disabled={!canImport} onClick={applyImport}>
                 <Upload size={14} /> {isCreateMode ? `Create & Import ${inspection.count} Rows` : `Import ${inspection.count} Rows`}
               </button>
             </div>
