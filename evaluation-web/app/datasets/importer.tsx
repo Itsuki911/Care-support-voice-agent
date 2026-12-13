@@ -94,19 +94,32 @@ async function scanDirectoryHandle(handle: FsDirHandle, prefix = ""): Promise<Sc
 
 export default function Importer({
   id,
-  category,
-  revision,
-  disabled,
+  category = "Voice",
+  revision = 0,
+  disabled = false,
   onImport,
+  onCreated,
+  onClose,
 }: {
-  id: string;
-  category: "Voice" | "Text";
-  revision: number;
-  disabled: boolean;
-  onImport: (result: ImportResult) => void;
+  id?: string;
+  category?: "Voice" | "Text";
+  revision?: number;
+  disabled?: boolean;
+  onImport?: (result: ImportResult) => void;
+  onCreated?: (versionId: string) => void;
+  onClose?: () => void;
 }) {
+  const isCreateMode = !id;
   const [mode, setMode] = useState<"folder" | "huggingface">("folder");
   const [osPickerLabel, setOsPickerLabel] = useState("Select Dataset Folder");
+
+  // Create-mode dataset metadata (auto-filled from folder or HF repo)
+  const [datasetName, setDatasetName] = useState("");
+  const [newCategory, setNewCategory] = useState<"Voice" | "Text">(category);
+  const [newPurpose, setNewPurpose] = useState("dialogue");
+  const [newLanguage, setNewLanguage] = useState("ja");
+  const [newConsent, setNewConsent] = useState(false);
+  const [createdDraftId, setCreatedDraftId] = useState<string | null>(null);
 
   // Local folder state
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -151,6 +164,10 @@ export default function Importer({
     setAudioFiles(audios);
     setSelectedDataPath(datasets[0]?.relPath ?? "");
     setInspection(undefined);
+    if (isCreateMode) {
+      setDatasetName(rootName.slice(0, 120));
+      setNewCategory(audios.length > 0 ? "Voice" : "Text");
+    }
     if (datasets.length === 0) {
       setError("No supported dataset file (.json, .jsonl, .csv, .parquet) was found in the selected folder.");
     } else {
@@ -249,6 +266,11 @@ export default function Importer({
       setHfInfo(info);
       setHfConfig(info.default_config);
       setHfSplit(info.default_split);
+      if (isCreateMode) {
+        setDatasetName(info.repo_id.replace("/", "-").slice(0, 120));
+        if (hfModality === "audio") setNewCategory("Voice");
+        else if (hfModality === "text") setNewCategory("Text");
+      }
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -277,15 +299,41 @@ export default function Importer({
 
   async function applyImport() {
     if (!inspection) return;
+    if (isCreateMode) {
+      if (!datasetName.trim()) {
+        setError("Please enter a Dataset Name.");
+        return;
+      }
+      if (newCategory === "Voice" && !newConsent) {
+        setError("Please confirm storage & evaluation consent for Voice datasets.");
+        return;
+      }
+    }
     setBusy(true);
     setError("");
     try {
+      let targetId = id || createdDraftId;
+      let targetRevision = id ? revision : 0;
+      if (!targetId) {
+        const created = await studio<{ id: string }>("datasets", {
+          name: datasetName.trim(),
+          description: mode === "huggingface" && hfInfo ? `Imported from Hugging Face Hub: ${hfInfo.repo_id}` : "",
+          category: newCategory,
+          purpose: newCategory === "Text" && newPurpose === "stt" ? "dialogue" : newPurpose,
+          language: newLanguage.trim() || "ja",
+          consent: newCategory === "Voice" ? newConsent : false,
+        });
+        targetId = created.id;
+        targetRevision = 0;
+        setCreatedDraftId(created.id);
+      }
+
       if (mode === "folder") {
         if (!selectedDataFile) return;
         const body = new FormData();
         body.append("dataset", selectedDataFile);
         body.append("mapping", JSON.stringify(inspection.mapping));
-        body.append("revision", String(revision));
+        body.append("revision", String(targetRevision));
         const paths: string[] = [];
         for (const item of audioFiles) {
           body.append("audio", item.file, item.file.name);
@@ -294,8 +342,12 @@ export default function Importer({
         if (paths.length > 0) {
           body.append("audio_paths", JSON.stringify(paths));
         }
-        const res = await studio<ImportResult>(`${versionPath(id)}/import`, body);
-        onImport(res);
+        const res = await studio<ImportResult>(`${versionPath(targetId)}/import`, body);
+        if (isCreateMode && onCreated) {
+          onCreated(targetId);
+          return;
+        }
+        onImport?.(res);
         setFolderName("");
         setDataFiles([]);
         setAudioFiles([]);
@@ -303,16 +355,20 @@ export default function Importer({
         setInspection(undefined);
       } else {
         if (!hfInfo) return;
-        const res = await studio<ImportResult>(`${versionPath(id)}/import/huggingface`, {
+        const res = await studio<ImportResult>(`${versionPath(targetId)}/import/huggingface`, {
           repo_id: inspection.repo_id || hfInfo.repo_id,
           config: inspection.config ?? (hfConfig || null),
           split: inspection.split || hfSplit || "train",
           max_rows: inspection.max_rows || Math.max(1, Math.min(500, hfMaxRows || 50)),
           revision: inspection.revision || hfInfo.revision,
           mapping: inspection.mapping,
-          version_revision: revision,
+          version_revision: targetRevision,
         });
-        onImport(res);
+        if (isCreateMode && onCreated) {
+          onCreated(targetId);
+          return;
+        }
+        onImport?.(res);
         setInspection(undefined);
       }
     } catch (err) {
@@ -326,7 +382,14 @@ export default function Importer({
 
   return (
     <section className="card panel">
-      <h2>Import Dataset</h2>
+      <div className="panel-heading">
+        <h2>Import Dataset</h2>
+        {onClose && (
+          <button type="button" className="studio-btn sm" disabled={busy} onClick={onClose}>
+            Close
+          </button>
+        )}
+      </div>
 
       <div className="studio-import-tabs" role="tablist" aria-label="Import source">
         <button
@@ -659,9 +722,75 @@ export default function Importer({
                 </tbody>
               </table>
             </div>
+            {isCreateMode && (
+              <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+                <h3>Dataset Settings</h3>
+                <div className="studio-fields">
+                  <label>
+                    Dataset Name
+                    <input
+                      type="text"
+                      maxLength={120}
+                      placeholder="e.g. my-imported-dataset"
+                      value={datasetName}
+                      onChange={(e) => setDatasetName(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Category
+                    <select
+                      aria-label="Category"
+                      value={newCategory}
+                      onChange={(e) => {
+                        const next = e.target.value as "Voice" | "Text";
+                        setNewCategory(next);
+                        if (next === "Text" && newPurpose === "stt") setNewPurpose("dialogue");
+                      }}
+                    >
+                      <option value="Voice">Voice</option>
+                      <option value="Text">Text</option>
+                    </select>
+                  </label>
+                  <label>
+                    Evaluation Purpose
+                    <select
+                      aria-label="Evaluation Purpose"
+                      value={newPurpose}
+                      onChange={(e) => setNewPurpose(e.target.value)}
+                    >
+                      <option value="dialogue">Multi-turn Dialogue</option>
+                      <option value="response">Single Response</option>
+                      <option value="task">Task / Tool Execution</option>
+                      {newCategory === "Voice" && <option value="stt">Speech Recognition (STT)</option>}
+                    </select>
+                  </label>
+                  <label>
+                    Language
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={newLanguage}
+                      onChange={(e) => setNewLanguage(e.target.value)}
+                      required
+                    />
+                  </label>
+                </div>
+                {newCategory === "Voice" && (
+                  <label className="studio-check">
+                    <input
+                      type="checkbox"
+                      checked={newConsent}
+                      onChange={(e) => setNewConsent(e.target.checked)}
+                    />
+                    <span>I confirm this dataset uses synthetic data or test audio with explicit storage &amp; evaluation consent.</span>
+                  </label>
+                )}
+              </div>
+            )}
             <div className="studio-actions">
               <button type="button" className="studio-btn primary" onClick={applyImport}>
-                <Upload size={14} /> Import {inspection.count} Rows
+                <Upload size={14} /> {isCreateMode ? `Create & Import ${inspection.count} Rows` : `Import ${inspection.count} Rows`}
               </button>
             </div>
           </>

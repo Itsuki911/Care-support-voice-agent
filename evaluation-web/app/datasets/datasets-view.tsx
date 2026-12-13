@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Upload, X } from "lucide-react";
+import Importer from "./importer";
 import { errorText, executionLink, studio, versionLink, type Version } from "./studio-api";
 
 function stateBadgeClass(state: string): string {
@@ -52,7 +53,7 @@ export default function DatasetsView() {
         language: form.get("language"),
         consent: form.get("consent") === "on",
       });
-      window.location.assign(versionLink(id) + (mode === "import" ? "?import=1" : "?builder=1"));
+      window.location.assign(versionLink(id) + "?builder=1");
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -147,10 +148,10 @@ export default function DatasetsView() {
         </div>
       )}
 
-      {mode && (
+      {mode === "builder" && (
         <form className="card panel" onSubmit={create}>
           <div className="panel-heading">
-            <h2>{mode === "builder" ? "Create Dataset (Builder)" : "Import Dataset (JSON / JSONL / CSV / Parquet)"}</h2>
+            <h2>Create Dataset (Builder)</h2>
             <button
               type="button"
               className="studio-btn sm"
@@ -203,13 +204,20 @@ export default function DatasetsView() {
           </label>
           <div className="studio-actions">
             <button type="submit" className="studio-btn primary" disabled={busy}>
-              {busy ? "Creating..." : mode === "import" ? "Create Draft & Open Importer" : "Create Draft"}
+              {busy ? "Creating..." : "Create Draft"}
             </button>
             <button type="button" className="studio-btn" disabled={busy} onClick={() => setMode(undefined)}>
               Cancel
             </button>
           </div>
         </form>
+      )}
+
+      {mode === "import" && (
+        <Importer
+          onClose={() => setMode(undefined)}
+          onCreated={(versionId) => window.location.assign(versionLink(versionId))}
+        />
       )}
 
       <section className="section-flat">
