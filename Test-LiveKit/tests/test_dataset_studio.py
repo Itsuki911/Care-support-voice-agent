@@ -382,3 +382,28 @@ def test_build_export_payload_and_write(monkeypatch, tmp_path):
     assert exported["summary"]["expected_tools_pass"] == 1
     assert exported["summary"]["avg_cer"] == 0.02
     assert [t["conversation_id"] for t in exported["turn_results"]] == ["conv-01", "conv-02"]
+
+
+def test_folder_relative_audio_paths_and_hf_helpers():
+    from evaluations.dataset_hf import normalize_repo_id
+    from evaluations.dataset_storage import is_hf_version
+
+    assert normalize_repo_id("https://huggingface.co/datasets/owner/my-ds/tree/main") == "owner/my-ds"
+    assert normalize_repo_id("owner/my-ds") == "owner/my-ds"
+    with pytest.raises(ValueError):
+        normalize_repo_id("invalid repo id !!")
+
+    assert is_hf_version({"files": {"storage": "huggingface", "repo_id": "owner/my-ds"}}) is True
+    assert is_hf_version({"files": {"parquet": "drive-id"}}) is False
+    assert is_hf_version({"files": None}) is False
+
+    aid, _ = convert_audio(silent_wav())
+    rows = [{"session_id": "c1", "turn": 0, "transcript": "テスト", "audio_path": r".\audio\sample.wav"}]
+    mapped = import_rows(
+        rows,
+        suggest_mapping(list(rows[0])),
+        "ja",
+        {"audio/sample.wav": aid},
+        lambda data: convert_audio(data)[0],
+    )
+    assert mapped[0]["audio_id"] == aid

@@ -142,7 +142,8 @@ def import_rows(rows, mapping, language, uploaded, convert):
         if isinstance(ref, bytes) and ref:
             turn["audio_id"] = convert(ref)
         elif isinstance(ref, str) and ref:
-            turn["audio_id"] = uploaded.get(ref)
+            norm_ref = ref.replace("\\", "/").lstrip("./")
+            turn["audio_id"] = uploaded.get(ref) or uploaded.get(norm_ref) or uploaded.get(Path(norm_ref).name)
             if not turn["audio_id"]:
                 turn["unresolved_audio"] = ref[:200]
         elif ref is not None and ref != "":

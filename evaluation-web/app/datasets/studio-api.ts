@@ -9,9 +9,18 @@ export type Turn = {
   expected_tool_calls?: string[]; environment?: string; speaker_id?: string; noise_level?: string;
   difficulty?: string; tags?: string[]; conversation_expected?: string;
 };
+export type HfReference = {
+  repo_id: string | null;
+  config: string | null;
+  split: string | null;
+  revision: string | null;
+  max_rows: number | null;
+};
 export type Version = {
   id: string; dataset_id: string; number: number; name: string; description: string;
   category: "Voice" | "Text"; purpose: string; language: string; state: string; source: string;
+  storage?: "google_drive" | "huggingface";
+  hf_reference?: HfReference | null;
   revision: number; summary: Summary; validation: Validation | null; run_count?: number;
 };
 export type Detail = Version & {

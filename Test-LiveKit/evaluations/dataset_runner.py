@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from typing import Literal
 
 from evaluations.dataset_schema import digest, json_bytes
-from evaluations.dataset_storage import BASE_DIR, DriveStorage, connect, get_version, load_published
+from evaluations.dataset_storage import BASE_DIR, DriveStorage, connect, get_version, is_hf_version, load_published
 from evaluations.voice_agent_evaluation import evaluate_document, normalize_text
 from observability import setup_langfuse
 
@@ -651,7 +651,7 @@ def work_one():
                 version = get_version(db, run["version_id"])
             if version["state"] != "Published" or version["validation"]["status"] != "PASS":
                 raise ValueError("Version unavailable")
-            rows, audio = load_published(version, DriveStorage(), with_audio=True)
+            rows, audio = load_published(version, None if is_hf_version(version) else DriveStorage(), with_audio=True)
             if (run["config"]["runtime_revision"] != RUNTIME_REVISION
                     or not quote_matches(run["quote"], quote(run["config"], rows))):
                 raise ValueError("Quote changed")

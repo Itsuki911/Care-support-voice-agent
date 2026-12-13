@@ -1,40 +1,206 @@
 "use client";
 
-import { useState } from "react";
-import { FileSearch, Upload } from "lucide-react";
-import { errorText, studio, versionPath, type Turn, type Validation } from "./studio-api";
+import { useEffect, useRef, useState } from "react";
+import { ExternalLink, FileSearch, FolderOpen, Globe, Search, Upload } from "lucide-react";
+import {
+  errorText,
+  studio,
+  versionPath,
+  type HfReference,
+  type Turn,
+  type Validation,
+} from "./studio-api";
 
 type Inspection = {
   columns: string[];
   mapping: Record<string, string>;
   count: number;
   preview: Record<string, string>[];
+  repo_id?: string;
+  revision?: string;
+  config?: string;
+  split?: string;
+  max_rows?: number;
 };
-export type ImportResult = { revision: number; rows: Turn[]; validation: Validation };
+
+type ScannedFile = {
+  file: File;
+  relPath: string;
+};
+
+type HfSearchItem = {
+  repo_id: string;
+  downloads: number;
+  likes: number;
+  last_modified: string | null;
+  gated: boolean;
+  private: boolean;
+  languages: string[];
+  tasks: string[];
+  tags: string[];
+};
+
+type HfInfo = {
+  repo_id: string;
+  revision: string;
+  gated: boolean;
+  private: boolean;
+  downloads: number;
+  likes: number;
+  configs: Record<string, string[]>;
+  default_config: string;
+  default_split: string;
+};
+
+type FsFileHandle = { kind: "file"; name: string; getFile: () => Promise<File> };
+type FsDirHandle = {
+  kind: "directory";
+  name: string;
+  values: () => AsyncIterable<FsFileHandle | FsDirHandle>;
+};
+
+export type ImportResult = {
+  revision: number;
+  rows: Turn[];
+  validation: Validation;
+  storage?: "google_drive" | "huggingface";
+  hf_reference?: HfReference | null;
+};
+
+const DATA_EXTS = new Set([".json", ".jsonl", ".csv", ".parquet"]);
+const AUDIO_EXTS = new Set([".wav", ".mp3", ".flac", ".ogg", ".webm", ".mp4", ".m4a"]);
+
+function extOf(name: string): string {
+  const idx = name.lastIndexOf(".");
+  return idx >= 0 ? name.slice(idx).toLowerCase() : "";
+}
+
+async function scanDirectoryHandle(handle: FsDirHandle, prefix = ""): Promise<ScannedFile[]> {
+  const collected: ScannedFile[] = [];
+  for await (const entry of handle.values()) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.kind === "file") {
+      const ext = extOf(entry.name);
+      if (DATA_EXTS.has(ext) || AUDIO_EXTS.has(ext)) {
+        collected.push({ file: await entry.getFile(), relPath: rel });
+      }
+    } else if (entry.kind === "directory" && !entry.name.startsWith(".")) {
+      const nested = await scanDirectoryHandle(entry, rel);
+      collected.push(...nested);
+    }
+  }
+  return collected;
+}
 
 export default function Importer({
   id,
+  category,
   revision,
   disabled,
   onImport,
 }: {
   id: string;
+  category: "Voice" | "Text";
   revision: number;
   disabled: boolean;
   onImport: (result: ImportResult) => void;
 }) {
-  const [dataset, setDataset] = useState<File>();
-  const [audio, setAudio] = useState<File[]>([]);
+  const [mode, setMode] = useState<"folder" | "huggingface">("folder");
+  const [osPickerLabel, setOsPickerLabel] = useState("Select Dataset Folder");
+
+  // Local folder state
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const [folderName, setFolderName] = useState("");
+  const [dataFiles, setDataFiles] = useState<ScannedFile[]>([]);
+  const [selectedDataPath, setSelectedDataPath] = useState("");
+  const [audioFiles, setAudioFiles] = useState<ScannedFile[]>([]);
+
+  // Hugging Face state (Plan A)
+  const [hfQuery, setHfQuery] = useState("");
+  const [hfModality, setHfModality] = useState<"all" | "audio" | "text">(category === "Voice" ? "audio" : "all");
+  const [hfLanguage, setHfLanguage] = useState<"" | "ja" | "en">("ja");
+  const [hfSort, setHfSort] = useState<"downloads" | "likes" | "last_modified">("downloads");
+  const [hfPublicOnly, setHfPublicOnly] = useState(true);
+  const [hfResults, setHfResults] = useState<HfSearchItem[]>([]);
+  const [hfSearched, setHfSearched] = useState(false);
+  const [hfInfo, setHfInfo] = useState<HfInfo | null>(null);
+  const [hfConfig, setHfConfig] = useState("");
+  const [hfSplit, setHfSplit] = useState("train");
+  const [hfMaxRows, setHfMaxRows] = useState(50);
+
+  // Shared inspection & status
   const [inspection, setInspection] = useState<Inspection>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function inspect() {
-    if (!dataset) return;
+  useEffect(() => {
+    if (typeof navigator !== "undefined") {
+      const ua = navigator.userAgent || "";
+      if (/Mac/i.test(ua)) setOsPickerLabel("Open Folder in Finder");
+      else if (/Windows/i.test(ua)) setOsPickerLabel("Open Folder in Explorer");
+    }
+  }, []);
+
+  const selectedDataFile = dataFiles.find((item) => item.relPath === selectedDataPath)?.file;
+
+  function applyScannedFiles(rootName: string, items: ScannedFile[]) {
+    const datasets = items.filter((item) => DATA_EXTS.has(extOf(item.relPath)));
+    const audios = items.filter((item) => AUDIO_EXTS.has(extOf(item.relPath)));
+    setFolderName(rootName);
+    setDataFiles(datasets);
+    setAudioFiles(audios);
+    setSelectedDataPath(datasets[0]?.relPath ?? "");
+    setInspection(undefined);
+    if (datasets.length === 0) {
+      setError("No supported dataset file (.json, .jsonl, .csv, .parquet) was found in the selected folder.");
+    } else {
+      setError("");
+    }
+  }
+
+  async function pickFolder() {
+    setError("");
+    const win = window as unknown as { showDirectoryPicker?: () => Promise<FsDirHandle> };
+    if (typeof win.showDirectoryPicker === "function") {
+      try {
+        const handle = await win.showDirectoryPicker();
+        setBusy(true);
+        const scanned = await scanDirectoryHandle(handle);
+        applyScannedFiles(handle.name, scanned);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(errorText(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    folderInputRef.current?.click();
+  }
+
+  function onFallbackFolderSelected(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const firstRel = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath || files[0].name;
+    const root = firstRel.includes("/") ? firstRel.split("/")[0] : "Selected Folder";
+    const scanned: ScannedFile[] = [];
+    for (const file of files) {
+      const fullRel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+      const rel = fullRel.startsWith(`${root}/`) ? fullRel.slice(root.length + 1) : fullRel;
+      const ext = extOf(rel);
+      if (DATA_EXTS.has(ext) || AUDIO_EXTS.has(ext)) {
+        scanned.push({ file, relPath: rel });
+      }
+    }
+    applyScannedFiles(root, scanned);
+  }
+
+  async function inspectLocal() {
+    if (!selectedDataFile) return;
     setBusy(true);
     setError("");
     const body = new FormData();
-    body.append("dataset", dataset);
+    body.append("dataset", selectedDataFile);
     try {
       setInspection(await studio<Inspection>("import/inspect", body));
     } catch (err) {
@@ -44,20 +210,28 @@ export default function Importer({
     }
   }
 
-  async function apply() {
-    if (!dataset || !inspection) return;
+  async function searchHf() {
     setBusy(true);
     setError("");
-    const body = new FormData();
-    body.append("dataset", dataset);
-    body.append("mapping", JSON.stringify(inspection.mapping));
-    body.append("revision", String(revision));
-    for (const file of audio) body.append("audio", file);
+    setInspection(undefined);
+    const trimmed = hfQuery.trim();
+    // If user pasted a direct repo URL or owner/repo, allow loading info directly too.
+    if (trimmed.startsWith("https://huggingface.co/datasets/")) {
+      await selectHfRepo(trimmed);
+      return;
+    }
     try {
-      onImport(await studio<ImportResult>(`${versionPath(id)}/import`, body));
-      setDataset(undefined);
-      setInspection(undefined);
-      setAudio([]);
+      const params = new URLSearchParams({
+        q: trimmed,
+        modality: hfModality,
+        language: hfLanguage,
+        sort: hfSort,
+        public_only: String(hfPublicOnly),
+        limit: "20",
+      });
+      const res = await studio<{ items: HfSearchItem[] }>(`import/huggingface/search?${params.toString()}`);
+      setHfResults(res.items);
+      setHfSearched(true);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -65,44 +239,377 @@ export default function Importer({
     }
   }
 
+  async function selectHfRepo(repoId: string) {
+    setBusy(true);
+    setError("");
+    setInspection(undefined);
+    try {
+      const params = new URLSearchParams({ repo_id: repoId });
+      const info = await studio<HfInfo>(`import/huggingface/info?${params.toString()}`);
+      setHfInfo(info);
+      setHfConfig(info.default_config);
+      setHfSplit(info.default_split);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function inspectHf() {
+    if (!hfInfo) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await studio<Inspection>("import/huggingface/inspect", {
+        repo_id: hfInfo.repo_id,
+        config: hfConfig || null,
+        split: hfSplit || "train",
+        max_rows: Math.max(1, Math.min(500, hfMaxRows || 50)),
+      });
+      setInspection(result);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyImport() {
+    if (!inspection) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (mode === "folder") {
+        if (!selectedDataFile) return;
+        const body = new FormData();
+        body.append("dataset", selectedDataFile);
+        body.append("mapping", JSON.stringify(inspection.mapping));
+        body.append("revision", String(revision));
+        const paths: string[] = [];
+        for (const item of audioFiles) {
+          body.append("audio", item.file, item.file.name);
+          paths.push(item.relPath);
+        }
+        if (paths.length > 0) {
+          body.append("audio_paths", JSON.stringify(paths));
+        }
+        const res = await studio<ImportResult>(`${versionPath(id)}/import`, body);
+        onImport(res);
+        setFolderName("");
+        setDataFiles([]);
+        setAudioFiles([]);
+        setSelectedDataPath("");
+        setInspection(undefined);
+      } else {
+        if (!hfInfo) return;
+        const res = await studio<ImportResult>(`${versionPath(id)}/import/huggingface`, {
+          repo_id: inspection.repo_id || hfInfo.repo_id,
+          config: inspection.config ?? (hfConfig || null),
+          split: inspection.split || hfSplit || "train",
+          max_rows: inspection.max_rows || Math.max(1, Math.min(500, hfMaxRows || 50)),
+          revision: inspection.revision || hfInfo.revision,
+          mapping: inspection.mapping,
+          version_revision: revision,
+        });
+        onImport(res);
+        setInspection(undefined);
+      }
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const availableSplits = hfInfo?.configs?.[hfConfig] ?? (hfInfo ? Object.values(hfInfo.configs)[0] ?? ["train"] : ["train"]);
+
   return (
     <section className="card panel">
       <h2>Import Dataset</h2>
-      <p className="detail" style={{ marginBottom: 12 }}>
-        Supports JSON, JSONL, CSV, and Parquet. Match uploaded audio filenames to audio reference columns.
-      </p>
+
+      <div className="studio-import-tabs" role="tablist" aria-label="Import source">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "folder"}
+          className={`studio-import-tab${mode === "folder" ? " active" : ""}`}
+          onClick={() => {
+            setMode("folder");
+            setInspection(undefined);
+            setError("");
+          }}
+        >
+          <FolderOpen size={14} /> Local Folder (Google Drive)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "huggingface"}
+          className={`studio-import-tab${mode === "huggingface" ? " active" : ""}`}
+          onClick={() => {
+            setMode("huggingface");
+            setInspection(undefined);
+            setError("");
+          }}
+        >
+          <Globe size={14} /> Hugging Face Hub (Reference Only)
+        </button>
+      </div>
+
       <fieldset disabled={disabled || busy}>
-        <div className="studio-fields">
-          <label>
-            Dataset File (.json, .jsonl, .csv, .parquet)
+        {mode === "folder" && (
+          <>
+            <p className="detail" style={{ marginBottom: 12 }}>
+              Select a local folder containing a dataset file (.json, .jsonl, .csv, .parquet) and any referenced audio
+              files. Published datasets are stored in Google Drive.
+            </p>
             <input
-              type="file"
-              accept=".json,.jsonl,.csv,.parquet"
-              onChange={(e) => {
-                setDataset(e.target.files?.[0]);
-                setInspection(undefined);
-              }}
-            />
-          </label>
-          <label>
-            Referenced Audio Files (optional)
-            <input
+              ref={folderInputRef}
               type="file"
               multiple
-              accept="audio/*,.webm,.mp4"
-              onChange={(e) => setAudio(Array.from(e.target.files ?? []))}
+              style={{ display: "none" }}
+              {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+              onChange={(e) => onFallbackFolderSelected(e.target.files)}
             />
-          </label>
-        </div>
-        <div className="studio-actions">
-          <button type="button" className="studio-btn accent-outline" disabled={!dataset} onClick={inspect}>
-            <FileSearch size={14} /> Inspect Columns
-          </button>
-        </div>
+            <div className="studio-folder-box">
+              <div>
+                <strong>{folderName ? `Folder: ${folderName}` : "No folder selected"}</strong>
+                <p className="detail" style={{ marginTop: 4 }}>
+                  {folderName
+                    ? `Detected ${dataFiles.length} dataset file(s) and ${audioFiles.length} audio file(s).`
+                    : "Choose a folder via your OS file browser to load data and audio together."}
+                </p>
+              </div>
+              <button type="button" className="studio-btn accent-outline" onClick={pickFolder}>
+                <FolderOpen size={14} /> {osPickerLabel}
+              </button>
+            </div>
+
+            {dataFiles.length > 0 && (
+              <div className="studio-fields">
+                <label>
+                  Dataset File in Folder
+                  <select
+                    value={selectedDataPath}
+                    onChange={(e) => {
+                      setSelectedDataPath(e.target.value);
+                      setInspection(undefined);
+                    }}
+                  >
+                    {dataFiles.map((item) => (
+                      <option key={item.relPath} value={item.relPath}>
+                        {item.relPath}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+
+            <div className="studio-actions">
+              <button
+                type="button"
+                className="studio-btn accent-outline"
+                disabled={!selectedDataFile}
+                onClick={inspectLocal}
+              >
+                <FileSearch size={14} /> Inspect Columns
+              </button>
+            </div>
+          </>
+        )}
+
+        {mode === "huggingface" && (
+          <>
+            <p className="detail" style={{ marginBottom: 12 }}>
+              Search public datasets on Hugging Face Hub or paste a Repo ID / URL. Imported Hugging Face datasets are
+              referenced by commit SHA and are <strong>not</strong> stored in Google Drive.
+            </p>
+
+            <div className="studio-hf-search-bar">
+              <input
+                type="text"
+                placeholder="Search Hugging Face datasets (e.g. japanese speech, jvs, or owner/repo)..."
+                value={hfQuery}
+                onChange={(e) => setHfQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void searchHf();
+                  }
+                }}
+              />
+              <button type="button" className="studio-btn primary" onClick={searchHf}>
+                <Search size={14} /> Search
+              </button>
+            </div>
+
+            <div className="studio-hf-filters">
+              <select
+                aria-label="Modality filter"
+                value={hfModality}
+                onChange={(e) => setHfModality(e.target.value as "all" | "audio" | "text")}
+              >
+                <option value="all">Modality: All</option>
+                <option value="audio">Modality: Audio</option>
+                <option value="text">Modality: Text</option>
+              </select>
+              <select
+                aria-label="Language filter"
+                value={hfLanguage}
+                onChange={(e) => setHfLanguage(e.target.value as "" | "ja" | "en")}
+              >
+                <option value="">Language: All</option>
+                <option value="ja">Language: Japanese (ja)</option>
+                <option value="en">Language: English (en)</option>
+              </select>
+              <select
+                aria-label="Sort order"
+                value={hfSort}
+                onChange={(e) => setHfSort(e.target.value as "downloads" | "likes" | "last_modified")}
+              >
+                <option value="downloads">Sort: Downloads</option>
+                <option value="likes">Sort: Likes</option>
+                <option value="last_modified">Sort: Updated</option>
+              </select>
+              <label className="studio-check" style={{ margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={hfPublicOnly}
+                  onChange={(e) => setHfPublicOnly(e.target.checked)}
+                />
+                <span>Public only</span>
+              </label>
+              {hfQuery.trim().includes("/") && !hfQuery.trim().includes(" ") && (
+                <button
+                  type="button"
+                  className="studio-btn sm"
+                  onClick={() => selectHfRepo(hfQuery.trim())}
+                >
+                  Load Repo Directly
+                </button>
+              )}
+            </div>
+
+            {hfSearched && (
+              hfResults.length > 0 ? (
+                <ul className="studio-hf-list" aria-label="Hugging Face search results">
+                  {hfResults.map((item) => {
+                    const isSelected = hfInfo?.repo_id === item.repo_id;
+                    return (
+                      <li
+                        key={item.repo_id}
+                        className={`studio-hf-item${isSelected ? " selected" : ""}`}
+                        onClick={() => selectHfRepo(item.repo_id)}
+                      >
+                        <div>
+                          <strong>{item.repo_id}</strong>
+                          <div className="studio-hf-meta" style={{ marginTop: 3 }}>
+                            <span className={`studio-badge ${item.gated ? "warning" : "pass"}`}>
+                              {item.gated ? "Gated" : "Public"}
+                            </span>
+                            {item.languages.length > 0 && <span>Lang: {item.languages.join(", ")}</span>}
+                            {item.tasks.length > 0 && <span>{item.tasks.join(", ")}</span>}
+                            <span>↓ {item.downloads.toLocaleString()}</span>
+                            <span>♥ {item.likes.toLocaleString()}</span>
+                          </div>
+                        </div>
+                        <a
+                          href={`https://huggingface.co/datasets/${item.repo_id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="studio-btn sm"
+                          onClick={(e) => e.stopPropagation()}
+                          title="Open on Hugging Face"
+                        >
+                          <ExternalLink size={12} />
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="detail" style={{ marginBottom: 12 }}>
+                  No datasets matched your query. Try relaxing filters or entering an exact <code>owner/repo</code>.
+                </p>
+              )
+            )}
+
+            {hfInfo && (
+              <div className="studio-hf-selected-box">
+                <div className="panel-heading" style={{ marginBottom: 10 }}>
+                  <strong>{hfInfo.repo_id}</strong>
+                  <span className="detail">Commit: <code>{hfInfo.revision.slice(0, 8)}</code></span>
+                </div>
+                {hfInfo.gated && (
+                  <p className="detail" style={{ marginBottom: 10, color: "var(--accent-hover)" }}>
+                    This dataset is gated. Ensure your server has <code>HF_TOKEN</code> configured and access granted.
+                  </p>
+                )}
+                <div className="studio-fields">
+                  <label>
+                    Config (Subset)
+                    <select
+                      value={hfConfig}
+                      onChange={(e) => {
+                        const nextCfg = e.target.value;
+                        setHfConfig(nextCfg);
+                        const splits = hfInfo.configs[nextCfg] || ["train"];
+                        setHfSplit(splits[0] || "train");
+                        setInspection(undefined);
+                      }}
+                    >
+                      {Object.keys(hfInfo.configs).map((cfg) => (
+                        <option key={cfg} value={cfg}>
+                          {cfg}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Split
+                    <select
+                      value={hfSplit}
+                      onChange={(e) => {
+                        setHfSplit(e.target.value);
+                        setInspection(undefined);
+                      }}
+                    >
+                      {availableSplits.map((spl) => (
+                        <option key={spl} value={spl}>
+                          {spl}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Max Rows (1–500)
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={hfMaxRows}
+                      onChange={(e) => {
+                        setHfMaxRows(e.target.valueAsNumber || 50);
+                        setInspection(undefined);
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="studio-actions">
+                  <button type="button" className="studio-btn accent-outline" onClick={inspectHf}>
+                    <FileSearch size={14} /> Inspect Columns
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
 
         {inspection && (
           <>
-            <h3>Column Mapping</h3>
+            <h3 style={{ marginTop: 14 }}>Column Mapping</h3>
             <div className="studio-fields">
               {Object.entries(inspection.mapping).map(([field, column]) => (
                 <label key={field}>
@@ -118,43 +625,43 @@ export default function Importer({
                   >
                     <option value="">Unmapped</option>
                     {inspection.columns.map((option) => (
-                      <option key={option}>{option}</option>
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
                     ))}
                   </select>
                 </label>
               ))}
             </div>
-
-            <h3>Preview ({inspection.count} Turns)</h3>
-            <div className="table-wrap">
+            <p className="detail" style={{ marginTop: 12 }}>
+              Showing first {inspection.preview.length} of {inspection.count} rows
+              {mode === "huggingface" ? " (HF Reference · not saved to Google Drive)" : " (Will save to Google Drive on Publish)"}
+            </p>
+            <div className="table-wrap" style={{ marginTop: 8 }}>
               <table>
                 <thead>
                   <tr>
-                    {Object.keys(inspection.mapping)
-                      .filter((field) => inspection.mapping[field])
-                      .map((field) => (
-                        <th key={field} scope="col">
-                          {field}
-                        </th>
-                      ))}
+                    {inspection.columns.map((column) => (
+                      <th key={column} scope="col">
+                        {column}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
                   {inspection.preview.map((row, index) => (
                     <tr key={index}>
-                      {Object.values(inspection.mapping)
-                        .filter(Boolean)
-                        .map((column, cell) => (
-                          <td key={cell}>{row[column]}</td>
-                        ))}
+                      {inspection.columns.map((column) => (
+                        <td key={column}>{row[column]}</td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
             <div className="studio-actions">
-              <button type="button" className="studio-btn primary" onClick={apply}>
-                <Upload size={14} /> Replace Draft &amp; Validate
+              <button type="button" className="studio-btn primary" onClick={applyImport}>
+                <Upload size={14} /> Import {inspection.count} Rows
               </button>
             </div>
           </>

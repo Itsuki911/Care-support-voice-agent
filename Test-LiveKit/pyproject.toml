@@ -27,6 +27,7 @@ dependencies = [
     "ollama>=0.4,<1",
     "pyarrow>=18,<25",
     "python-multipart>=0.0.20,<1",
+    "huggingface-hub>=1.16.1",
 ]
 
 [dependency-groups]

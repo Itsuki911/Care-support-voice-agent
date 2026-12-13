@@ -242,6 +242,15 @@ export default function DatasetDetail({
           </div>
         </div>
         {detail.description && <p className="detail" style={{ marginBottom: 12 }}>{detail.description}</p>}
+        {detail.storage === "huggingface" && detail.hf_reference?.repo_id && (
+          <p className="detail" style={{ marginBottom: 12 }}>
+            <span className="studio-badge" style={{ marginRight: 8 }}>HF Reference · Not stored in Google Drive</span>
+            <code>{detail.hf_reference.repo_id}</code>
+            {detail.hf_reference.config ? ` · ${detail.hf_reference.config}` : ""}
+            {detail.hf_reference.split ? ` / ${detail.hf_reference.split}` : ""}
+            {detail.hf_reference.revision ? ` (${detail.hf_reference.revision.slice(0, 8)})` : ""}
+          </p>
+        )}
 
         <div className="studio-summary-strip" aria-label="Dataset summary metrics">
           <div className="studio-summary-item">
@@ -308,11 +317,18 @@ export default function DatasetDetail({
       {editable && showImport && (
         <Importer
           id={id}
+          category={detail.category}
           revision={detail.revision}
           disabled={busy || dirty}
           onImport={(result) => {
             setRows(withUiIds(result.rows));
-            setDetail({ ...detail, revision: result.revision, validation: result.validation });
+            setDetail({
+              ...detail,
+              revision: result.revision,
+              validation: result.validation,
+              storage: result.storage ?? detail.storage,
+              hf_reference: result.hf_reference !== undefined ? result.hf_reference : detail.hf_reference,
+            });
             setDirty(false);
             setShowImport(false);
           }}

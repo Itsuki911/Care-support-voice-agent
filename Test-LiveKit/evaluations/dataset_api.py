@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import os
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
@@ -19,11 +20,12 @@ from psycopg.types.json import Jsonb
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
 
+from evaluations.dataset_hf import fetch_hf_audio_bytes, fetch_hf_rows, get_dataset_info, search_datasets
 from evaluations.dataset_schema import (
     ALIASES, MAX_AUDIO, MAX_ROWS, MAX_UPLOAD, convert_audio, import_rows, json_bytes, read_input, suggest_mapping, validate,
 )
 from evaluations.dataset_storage import (
-    BASE_DIR, VERSION_SQL, DriveStorage, cache_audio, connect, get_audio, get_version, load_published, publish,
+    BASE_DIR, VERSION_SQL, DriveStorage, cache_audio, connect, get_audio, get_version, is_hf_version, load_published, publish,
 )
 from evaluations.dataset_runner import Settings, has_provider_key, quote, quote_matches, snapshot, work_one
 
@@ -115,8 +117,44 @@ class Approval(BaseModel):
     cap: Decimal = Field(ge=0, le=10000, max_digits=12, decimal_places=8)
 
 
+class HfInspectInput(BaseModel):
+    model_config = {"extra": "forbid"}
+    repo_id: str = Field(min_length=1, max_length=200)
+    config: str | None = Field(default=None, max_length=120)
+    split: str = Field(default="train", min_length=1, max_length=80)
+    max_rows: int = Field(default=50, ge=1, le=MAX_ROWS)
+
+
+class HfImportInput(BaseModel):
+    model_config = {"extra": "forbid"}
+    repo_id: str = Field(min_length=1, max_length=200)
+    config: str | None = Field(default=None, max_length=120)
+    split: str = Field(default="train", min_length=1, max_length=80)
+    max_rows: int = Field(default=50, ge=1, le=MAX_ROWS)
+    revision: str | None = Field(default=None, max_length=120)
+    mapping: dict[str, str]
+    version_revision: int = Field(ge=0, strict=True)
+
+
+def _storage_for(version):
+    return None if is_hf_version(version) else DriveStorage()
+
+
 def public_version(version):
     public = {key: value for key, value in version.items() if key not in ("rows", "files", "consent")}
+    files = version.get("files") if isinstance(version.get("files"), dict) else {}
+    if files.get("storage") == "huggingface":
+        public["storage"] = "huggingface"
+        public["hf_reference"] = {
+            "repo_id": files.get("repo_id"),
+            "config": files.get("config"),
+            "split": files.get("split"),
+            "revision": files.get("revision"),
+            "max_rows": files.get("max_rows"),
+        }
+    else:
+        public["storage"] = "google_drive"
+        public["hf_reference"] = None
     rows, checked = version.get("rows"), version["validation"]
     public["summary"] = {
         "status": checked["status"] if checked else "Unchecked",
@@ -184,7 +222,7 @@ def detail(version_id: UUID):
         runs = db.execute("""SELECT id, state FROM studio_run WHERE version_id=%s
                              AND second_approved_at IS NOT NULL ORDER BY second_approved_at DESC""",
                           (version_id,)).fetchall()
-    rows = version["rows"] if version["state"] == "Draft" else load_published(version, DriveStorage())[0]
+    rows = version["rows"] if version["state"] == "Draft" else load_published(version, _storage_for(version))[0]
     return {**public_version(version), "rows": rows, "history": history, "runs": runs}
 
 
@@ -198,7 +236,7 @@ def fork_version(version_id: UUID):
                             (version["dataset_id"],)).fetchone()
         if latest["state"] == "Draft":
             raise HTTPException(409, "既存のDraftを編集してください。")
-        rows, _ = load_published(version, DriveStorage())
+        rows, _ = load_published(version, _storage_for(version))
         new_id = uuid4()
         db.execute("""INSERT INTO studio_version(id,dataset_id,number,state,source,rows)
                       VALUES (%s,%s,%s,'Draft','Builder',%s)""",
@@ -234,7 +272,7 @@ def publish_version(version_id: UUID, payload: Revision):
         if version["state"] == "Published" and version["revision"] == payload.revision:
             return version["validation"]
         assert_draft(version, payload.revision)
-        return publish(db, version, DriveStorage())
+        return publish(db, version, _storage_for(version))
 
 
 @app.post("/studio/versions/{version_id}/audio")
@@ -255,6 +293,11 @@ def play_audio(version_id: UUID, aid: str):
         version = get_version(db, version_id)
         if version["state"] == "Draft":
             data = get_audio(db, version["dataset_id"], aid)
+        elif is_hf_version(version):
+            _, audio_map = load_published(version, None, with_audio=True)
+            if aid not in audio_map:
+                raise KeyError(aid)
+            data = audio_map[aid]
         else:
             data = DriveStorage().get(version["files"]["audio"][aid])
     return Response(data, media_type="audio/wav")
@@ -279,7 +322,8 @@ def inspect_import(dataset: Annotated[UploadFile, File()]):
 
 @app.post("/studio/versions/{version_id}/import")
 def apply_import(version_id: UUID, dataset: Annotated[UploadFile, File()], mapping: Annotated[str, Form()],
-                 revision: Annotated[int, Form()], audio: Annotated[list[UploadFile] | None, File()] = None):
+                 revision: Annotated[int, Form()], audio: Annotated[list[UploadFile] | None, File()] = None,
+                 audio_paths: Annotated[str | None, Form()] = None):
     raw = read_input(dataset.filename or "", upload_bytes(dataset, MAX_UPLOAD))
     selected = json.loads(mapping)
     columns = {column for row in raw for column in row}
@@ -288,6 +332,11 @@ def apply_import(version_id: UUID, dataset: Annotated[UploadFile, File()], mappi
         for key, value in selected.items()
     ):
         raise ValueError("カラム割り当てを確認してください。")
+    rel_paths: list[str] = []
+    if audio_paths:
+        parsed_paths = json.loads(audio_paths)
+        if isinstance(parsed_paths, list):
+            rel_paths = [str(p).replace("\\", "/").lstrip("./") for p in parsed_paths]
     with connect() as db:
         version = get_version(db, version_id, lock=True)
         assert_draft(version, revision)
@@ -299,17 +348,135 @@ def apply_import(version_id: UUID, dataset: Annotated[UploadFile, File()], mappi
             cache_audio(db, version["dataset_id"], aid, wav)
             return aid
 
-        uploaded = {}
-        for item in audio or []:
-            if not item.filename or item.filename in uploaded:
+        uploaded: dict[str, str] = {}
+        for idx, item in enumerate(audio or []):
+            rel = rel_paths[idx] if idx < len(rel_paths) and rel_paths[idx] else (item.filename or "")
+            rel = rel.replace("\\", "/").lstrip("./")
+            if not rel or rel in uploaded:
                 raise ValueError("音声ファイル名は空欄または重複にできません。")
-            uploaded[item.filename] = add_audio(upload_bytes(item, MAX_AUDIO))
+            aid = add_audio(upload_bytes(item, MAX_AUDIO))
+            uploaded[rel] = aid
+            basename = Path(rel).name
+            if basename and basename not in uploaded:
+                uploaded[basename] = aid
         rows = import_rows(raw, selected, version["language"], uploaded, add_audio)
         summary, _ = validate(rows, version["category"], version["purpose"],
                               lambda aid: get_audio(db, version["dataset_id"], aid))
-        db.execute("""UPDATE studio_version SET rows=%s, validation=%s, revision=revision+1, source='Importer'
+        db.execute("""UPDATE studio_version SET rows=%s, validation=%s, revision=revision+1, source='Importer', files=NULL
                       WHERE id=%s""", (Jsonb(rows), Jsonb(summary), version_id))
-    return {"revision": version["revision"] + 1, "rows": rows, "validation": summary}
+    return {"revision": version["revision"] + 1, "rows": rows, "validation": summary, "storage": "google_drive"}
+
+
+@app.get("/studio/import/huggingface/search")
+def hf_search(q: str = "", modality: str = "all", language: str = "", sort: str = "downloads",
+              public_only: bool = False, limit: int = 20):
+    return {"items": search_datasets(q, modality=modality, language=language, sort=sort,
+                                     public_only=public_only, limit=limit)}
+
+
+@app.get("/studio/import/huggingface/info")
+def hf_info(repo_id: str):
+    return get_dataset_info(repo_id)
+
+
+@app.post("/studio/import/huggingface/inspect")
+def hf_inspect(payload: HfInspectInput):
+    fetched = fetch_hf_rows(payload.repo_id, config=payload.config, split=payload.split, max_rows=payload.max_rows)
+    rows = fetched["rows"]
+    columns = list(dict.fromkeys(column for row in rows for column in row))
+    if len(columns) > 100:
+        raise ValueError("列は100個まで指定できます。")
+
+    def preview(value):
+        if isinstance(value, bytes):
+            return f"音声バイナリ ({len(value)} bytes)"
+        if isinstance(value, dict):
+            if "bytes" in value and isinstance(value.get("bytes"), bytes):
+                return f"音声バイナリ ({len(value['bytes'])} bytes)"
+            return "[構造化データ]"
+        return str(value)[:300] if value is not None else ""
+
+    return {
+        "columns": columns,
+        "mapping": suggest_mapping(columns),
+        "count": len(rows),
+        "preview": [{column: preview(row.get(column)) for column in columns} for row in rows[:5]],
+        "repo_id": fetched["repo_id"],
+        "revision": fetched["revision"],
+        "config": fetched["config"],
+        "split": fetched["split"],
+        "max_rows": fetched["max_rows"],
+    }
+
+
+@app.post("/studio/versions/{version_id}/import/huggingface")
+def hf_apply_import(version_id: UUID, payload: HfImportInput):
+    fetched = fetch_hf_rows(
+        payload.repo_id,
+        config=payload.config,
+        split=payload.split,
+        max_rows=payload.max_rows,
+        revision=payload.revision,
+    )
+    raw = fetched["rows"]
+    selected = payload.mapping
+    columns = {column for row in raw for column in row}
+    if not isinstance(selected, dict) or any(
+        key not in ALIASES or not isinstance(value, str) or value and value not in columns
+        for key, value in selected.items()
+    ):
+        raise ValueError("カラム割り当てを確認してください。")
+
+    with connect() as db:
+        version = get_version(db, version_id, lock=True)
+        assert_draft(version, payload.version_revision)
+
+        def add_audio(data: bytes):
+            if not version["consent"]:
+                raise ValueError("音声取り込みには合成データまたは同意済みのテスト音声を指定してください。")
+            aid, wav = convert_audio(data)
+            cache_audio(db, version["dataset_id"], aid, wav)
+            return aid
+
+        uploaded: dict[str, str] = {}
+        audio_col = selected.get("audio")
+        if audio_col:
+            for row in raw:
+                ref = row.get(audio_col)
+                path_ref = None
+                if isinstance(ref, dict) and not ref.get("bytes") and isinstance(ref.get("path"), str):
+                    path_ref = ref["path"]
+                elif isinstance(ref, str) and ref:
+                    path_ref = ref
+                if path_ref and path_ref not in uploaded:
+                    audio_bytes = fetch_hf_audio_bytes(fetched["repo_id"], fetched["revision"], path_ref)
+                    if audio_bytes:
+                        uploaded[path_ref] = add_audio(audio_bytes)
+
+        rows = import_rows(raw, selected, version["language"], uploaded, add_audio)
+        summary, _ = validate(rows, version["category"], version["purpose"],
+                              lambda aid: get_audio(db, version["dataset_id"], aid))
+        hf_files = {
+            "storage": "huggingface",
+            "repo_id": fetched["repo_id"],
+            "revision": fetched["revision"],
+            "config": fetched["config"],
+            "split": fetched["split"],
+            "max_rows": fetched["max_rows"],
+            "mapping": selected,
+        }
+        db.execute(
+            """UPDATE studio_version SET rows=%s, validation=%s, revision=revision+1, source='HuggingFace', files=%s
+               WHERE id=%s""",
+            (Jsonb(rows), Jsonb(summary), Jsonb(hf_files), version_id),
+        )
+    return {
+        "revision": version["revision"] + 1,
+        "rows": rows,
+        "validation": summary,
+        "storage": "huggingface",
+        "hf_reference": {k: hf_files[k] for k in ("repo_id", "config", "split", "revision", "max_rows")},
+    }
 
 
 @app.get("/studio/versions/{version_id}/execution")
@@ -323,7 +490,7 @@ def approve_settings(version_id: UUID, settings: Settings):
     with connect() as db:
         version = get_version(db, version_id, lock=True)
         assert_published(version)
-        rows, _ = load_published(version, DriveStorage())
+        rows, _ = load_published(version, _storage_for(version))
         config = snapshot(settings, version)
         estimate = quote(config, rows)
         run_id = uuid4()
@@ -358,7 +525,7 @@ def approve_cost(run_id: UUID, approval: Approval):
         assert_published(version)
         if not estimate["ready"] or (estimate["items"] and not has_provider_key()):
             raise HTTPException(409, "All unit rates and OPENROUTER_API_KEY (or DATASET_OPENAI_API_KEY) must be configured.")
-        rows, _ = load_published(version, DriveStorage(), with_audio=True)
+        rows, _ = load_published(version, _storage_for(version), with_audio=True)
         if not quote_matches(estimate, quote(run["config"], rows)):
             raise HTTPException(409, "料金前提が更新されました。再見積もり・承認してください。")
         db.execute("UPDATE studio_run SET state='Queued', cap=%s, second_approved_at=now() WHERE id=%s",

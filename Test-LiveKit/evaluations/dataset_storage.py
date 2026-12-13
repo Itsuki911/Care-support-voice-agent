@@ -132,16 +132,48 @@ def cache_audio(db, dataset_id, audio_id, wav):
                (dataset_id, audio_id, wav))
 
 
+def is_hf_version(version: dict) -> bool:
+    files = version.get("files")
+    return isinstance(files, dict) and files.get("storage") == "huggingface"
+
+
 def publish(db, version, storage):
     dataset_id, version_id = version["dataset_id"], version["id"]
+    hf_mode = is_hf_version(version)
     summary, rows = validate(version["rows"], version["category"], version["purpose"],
-                             lambda aid: get_audio(db, dataset_id, aid, storage))
+                             lambda aid: get_audio(db, dataset_id, aid, None if hf_mode else storage))
     db.execute("UPDATE studio_version SET validation = %s WHERE id = %s", (Jsonb(summary), version_id))
     if summary["status"] != "PASS":
         return summary
     if summary["duration_ms"] > 30 * 60 * 1000:
         raise ValueError("音声の合計は30分以内にしてください。")
     db.execute("SELECT pg_advisory_xact_lock(572618365)")
+
+    if hf_mode:
+        # Hugging Face Hub 経由は Google Drive へ保存せず、固定コミット SHA 参照と検証済み行メタデータのみを保持する。
+        for row in rows:
+            row.update(dataset_id=str(dataset_id), version_id=str(version_id),
+                       source=version["source"], created_at=version["created_at"].isoformat())
+        hf_files = {
+            **version["files"],
+            "storage": "huggingface",
+            "conversations": summary["conversations"],
+            "turns": summary["turns"],
+            "duration_ms": summary["duration_ms"],
+        }
+        db.execute("""
+            UPDATE studio_run SET state = 'Superseded'
+            WHERE state IN ('Quoted','Queued') AND version_id IN (
+                SELECT id FROM studio_version WHERE dataset_id = %s AND state = 'Published'
+            )
+        """, (dataset_id,))
+        db.execute("UPDATE studio_version SET state = 'Archived' WHERE dataset_id = %s AND state = 'Published'",
+                   (dataset_id,))
+        db.execute("UPDATE studio_version SET state = 'Published', files = %s, rows = %s WHERE id = %s",
+                   (Jsonb(hf_files), Jsonb(rows), version_id))
+        db.execute("DELETE FROM studio_audio WHERE dataset_id = %s AND drive_id IS NULL", (dataset_id,))
+        return summary
+
     root = storage.dataset_root()
     dataset = storage.ensure(str(dataset_id), root)
     folder = storage.ensure(f"v{version['number']}", storage.ensure("versions", dataset))
@@ -187,8 +219,61 @@ def publish(db, version, storage):
     return summary
 
 
+def _load_hf_audio(files: dict, rows: list[dict]) -> dict[str, bytes]:
+    from evaluations.dataset_hf import fetch_hf_audio_bytes, fetch_hf_rows
+    from evaluations.dataset_schema import convert_audio
+
+    needed = {row["audio_id"] for row in rows if row.get("audio_id")}
+    if not needed:
+        return {}
+    mapping = files.get("mapping") or {}
+    audio_col = mapping.get("audio")
+    if not audio_col:
+        return {}
+    fetched = fetch_hf_rows(
+        files["repo_id"],
+        config=files.get("config"),
+        split=files.get("split") or "train",
+        max_rows=int(files.get("max_rows") or len(rows) or 50),
+        revision=files.get("revision"),
+    )
+    audio: dict[str, bytes] = {}
+    total_bytes = 0
+    for raw_row in fetched["rows"]:
+        ref = raw_row.get(audio_col)
+        if isinstance(ref, dict) and set(ref) <= {"bytes", "path"}:
+            raw_bytes = ref.get("bytes")
+            if not raw_bytes and isinstance(ref.get("path"), str):
+                raw_bytes = fetch_hf_audio_bytes(files["repo_id"], files.get("revision") or "main", ref["path"])
+        elif isinstance(ref, bytes):
+            raw_bytes = ref
+        elif isinstance(ref, str) and ref:
+            raw_bytes = fetch_hf_audio_bytes(files["repo_id"], files.get("revision") or "main", ref)
+        else:
+            raw_bytes = None
+        if not raw_bytes:
+            continue
+        aid, wav = convert_audio(raw_bytes)
+        if aid in needed and aid not in audio:
+            total_bytes += len(wav)
+            if total_bytes > MAX_VERSION_AUDIO:
+                raise ValueError("公開版の音声容量が64 MiBを超えています。")
+            audio[aid] = wav
+    missing = needed - set(audio)
+    if missing:
+        raise ValueError("Hugging Face から一部の音声データを取得できませんでした。")
+    return audio
+
+
 def load_published(version, storage, *, with_audio=False):
     files = version["files"]
+    if is_hf_version(version):
+        rows = list(version.get("rows") or [])
+        if not with_audio:
+            return rows, {}
+        if int(files.get("duration_ms") or 0) > 30 * 60 * 1000:
+            raise ValueError("音声の合計は30分以内にしてください。")
+        return rows, _load_hf_audio(files, rows)
     manifest_data = storage.get(files["manifest"])
     if digest(manifest_data) != files["manifest_sha256"]:
         raise ValueError("manifestの整合性を確認できません。")

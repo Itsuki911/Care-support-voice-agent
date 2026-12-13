@@ -45,7 +45,7 @@ async function proxy(request: NextRequest, context: Context) {
   }
   try {
     const base = (process.env.DATASET_STUDIO_API_URL || "http://127.0.0.1:8011").replace(/\/+$/, "");
-    const upstream = await fetch(`${base}/studio/${path.map(encodeURIComponent).join("/")}`, {
+    const upstream = await fetch(`${base}/studio/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`, {
       method: request.method, headers, body, cache: "no-store", signal: AbortSignal.timeout(240_000),
     });
     return new NextResponse(upstream.body, {
