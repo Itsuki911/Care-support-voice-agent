@@ -318,6 +318,7 @@ export default function DatasetDetail({
         <Importer
           id={id}
           category={detail.category}
+          purpose={detail.purpose}
           revision={detail.revision}
           disabled={busy || dirty}
           onImport={(result) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, FileSearch, FolderOpen, Globe, Search, Upload } from "lucide-react";
+import { ExternalLink, FileSearch, FolderOpen, Globe, Loader2, Search, Upload } from "lucide-react";
 import {
   errorText,
   studio,
@@ -95,6 +95,7 @@ async function scanDirectoryHandle(handle: FsDirHandle, prefix = ""): Promise<Sc
 export default function Importer({
   id,
   category = "Voice",
+  purpose = "dialogue",
   revision = 0,
   disabled = false,
   onImport,
@@ -103,6 +104,7 @@ export default function Importer({
 }: {
   id?: string;
   category?: "Voice" | "Text";
+  purpose?: string;
   revision?: number;
   disabled?: boolean;
   onImport?: (result: ImportResult) => void;
@@ -116,7 +118,7 @@ export default function Importer({
   // Create-mode dataset metadata (auto-filled from folder or HF repo)
   const [datasetName, setDatasetName] = useState("");
   const [newCategory, setNewCategory] = useState<"Voice" | "Text">(category);
-  const [newPurpose, setNewPurpose] = useState("dialogue");
+  const [newPurpose, setNewPurpose] = useState(purpose);
   const [newLanguage, setNewLanguage] = useState("ja");
   const [newConsent, setNewConsent] = useState(false);
   const [createdDraftId, setCreatedDraftId] = useState<string | null>(null);
@@ -144,7 +146,20 @@ export default function Importer({
   // Shared inspection & status
   const [inspection, setInspection] = useState<Inspection>();
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState("");
+  const [busySeconds, setBusySeconds] = useState(0);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!busy) {
+      setBusySeconds(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setBusySeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [busy]);
 
   useEffect(() => {
     if (typeof navigator !== "undefined") {
@@ -182,6 +197,7 @@ export default function Importer({
       try {
         const handle = await win.showDirectoryPicker();
         setBusy(true);
+        setBusyLabel("Scanning local folder for dataset and audio files...");
         const scanned = await scanDirectoryHandle(handle);
         applyScannedFiles(handle.name, scanned);
       } catch (err) {
@@ -189,6 +205,7 @@ export default function Importer({
         setError(errorText(err));
       } finally {
         setBusy(false);
+        setBusyLabel("");
       }
       return;
     }
@@ -215,6 +232,7 @@ export default function Importer({
   async function inspectLocal() {
     if (!selectedDataFile) return;
     setBusy(true);
+    setBusyLabel(`Inspecting columns in ${selectedDataPath}...`);
     setError("");
     const body = new FormData();
     body.append("dataset", selectedDataFile);
@@ -224,11 +242,13 @@ export default function Importer({
       setError(errorText(err));
     } finally {
       setBusy(false);
+      setBusyLabel("");
     }
   }
 
   async function searchHf() {
     setBusy(true);
+    setBusyLabel("Searching Hugging Face Hub...");
     setError("");
     setInspection(undefined);
     const trimmed = hfQuery.trim();
@@ -253,11 +273,13 @@ export default function Importer({
       setError(errorText(err));
     } finally {
       setBusy(false);
+      setBusyLabel("");
     }
   }
 
   async function selectHfRepo(repoId: string) {
     setBusy(true);
+    setBusyLabel(`Loading configs and splits for ${repoId}...`);
     setError("");
     setInspection(undefined);
     try {
@@ -275,12 +297,14 @@ export default function Importer({
       setError(errorText(err));
     } finally {
       setBusy(false);
+      setBusyLabel("");
     }
   }
 
   async function inspectHf() {
     if (!hfInfo) return;
     setBusy(true);
+    setBusyLabel(`Fetching sample rows from ${hfInfo.repo_id} (${hfSplit}) and inspecting columns...`);
     setError("");
     try {
       const result = await studio<Inspection>("import/huggingface/inspect", {
@@ -294,6 +318,7 @@ export default function Importer({
       setError(errorText(err));
     } finally {
       setBusy(false);
+      setBusyLabel("");
     }
   }
 
@@ -310,6 +335,7 @@ export default function Importer({
       }
     }
     setBusy(true);
+    setBusyLabel(isCreateMode ? `Creating draft and importing ${inspection.count} rows...` : `Importing ${inspection.count} rows and validating...`);
     setError("");
     try {
       let targetId = id || createdDraftId;
@@ -375,10 +401,17 @@ export default function Importer({
       setError(errorText(err));
     } finally {
       setBusy(false);
+      setBusyLabel("");
     }
   }
 
   const availableSplits = hfInfo?.configs?.[hfConfig] ?? (hfInfo ? Object.values(hfInfo.configs)[0] ?? ["train"] : ["train"]);
+  const activeCategory = isCreateMode ? newCategory : category;
+  const activePurpose = isCreateMode ? newPurpose : purpose;
+  const requiredFields = new Set<string>(["reference_text"]);
+  if (activeCategory === "Voice") requiredFields.add("audio");
+  if (activePurpose === "response") requiredFields.add("expected_output");
+  if (activePurpose === "task") requiredFields.add("expected_tool_calls");
 
   return (
     <section className="card panel">
@@ -674,27 +707,39 @@ export default function Importer({
           <>
             <h3 style={{ marginTop: 14 }}>Column Mapping</h3>
             <div className="studio-fields">
-              {Object.entries(inspection.mapping).map(([field, column]) => (
-                <label key={field}>
-                  {field}
-                  <select
-                    value={column}
-                    onChange={(e) => {
-                      setInspection({
-                        ...inspection,
-                        mapping: { ...inspection.mapping, [field]: e.target.value },
-                      });
-                    }}
-                  >
-                    <option value="">Unmapped</option>
-                    {inspection.columns.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
+              {Object.entries(inspection.mapping).map(([field, column]) => {
+                const isRequired = requiredFields.has(field);
+                const isMissing = isRequired && !column;
+                return (
+                  <label key={field}>
+                    <span className="studio-field-label-row">
+                      <span>{field}</span>
+                      {isRequired && (
+                        <span className={`studio-required-tag ${isMissing ? "missing" : "ok"}`}>
+                          {isMissing ? "Required" : "Mapped"}
+                        </span>
+                      )}
+                    </span>
+                    <select
+                      className={isMissing ? "studio-select-missing" : undefined}
+                      value={column}
+                      onChange={(e) => {
+                        setInspection({
+                          ...inspection,
+                          mapping: { ...inspection.mapping, [field]: e.target.value },
+                        });
+                      }}
+                    >
+                      <option value="">Unmapped</option>
+                      {inspection.columns.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                );
+              })}
             </div>
             <p className="detail" style={{ marginTop: 12 }}>
               Showing first {inspection.preview.length} of {inspection.count} rows
@@ -796,6 +841,20 @@ export default function Importer({
           </>
         )}
       </fieldset>
+      {busy && (
+        <div role="status" aria-live="polite" className="studio-status-bar">
+          <div className="studio-status-bar-head">
+            <span className="studio-status-bar-label">
+              <Loader2 size={14} className="studio-spin" />
+              <span>{busyLabel || "Processing..."}</span>
+            </span>
+            <span className="studio-status-bar-elapsed">{busySeconds}s</span>
+          </div>
+          <div className="studio-progress-track" aria-hidden="true">
+            <div className="studio-progress-fill" />
+          </div>
+        </div>
+      )}
       {error && (
         <div role="alert" className="studio-banner error" style={{ marginTop: 12 }}>
           {error}

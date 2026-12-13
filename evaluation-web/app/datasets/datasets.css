@@ -726,6 +726,111 @@
   margin-bottom: var(--spacing-3);
 }
 
+/* Busy status bar & indeterminate progress */
+.studio-status-bar {
+  margin-top: var(--spacing-3);
+  padding: 10px 12px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  display: grid;
+  gap: 8px;
+}
+
+.studio-status-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.studio-status-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-status-bar-elapsed {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.studio-progress-track {
+  position: relative;
+  height: 4px;
+  width: 100%;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.studio-progress-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  background: var(--accent);
+  animation: studio-indeterminate 1.25s ease-in-out infinite;
+}
+
+.studio-spin {
+  animation: studio-spin 0.9s linear infinite;
+}
+
+.studio-field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.studio-required-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.studio-required-tag.missing {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: var(--negative);
+}
+
+.studio-required-tag.ok {
+  border-color: #bbf7d0;
+  background: #ecfdf5;
+  color: var(--positive);
+}
+
+.studio-fields select.studio-select-missing {
+  border-color: var(--negative);
+  background: rgba(220, 38, 38, 0.08);
+}
+
+@keyframes studio-indeterminate {
+  0% {
+    left: -40%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+@keyframes studio-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (max-width: 900px) {
   .studio-summary-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
