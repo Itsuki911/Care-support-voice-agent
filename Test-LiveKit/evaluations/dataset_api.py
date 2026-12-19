@@ -585,3 +585,25 @@ def runs():
             WHERE r.second_approved_at IS NOT NULL GROUP BY r.id,d.name,v.number
             ORDER BY r.second_approved_at DESC LIMIT 100
         """).fetchall()
+
+
+@app.get("/v1/configs/{agent_id}")
+def get_sdk_config(agent_id: str, version: str | None = None):
+    """Serve versioned, non-secret Conversation Controller SDK configuration."""
+    from controller_config_service import build_sdk_config
+
+    cfg = build_sdk_config(agent_id=agent_id)
+    if version is not None and cfg.config_version != version:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Config version {version!r} not found (active={cfg.config_version!r})",
+        )
+    return cfg.model_dump(mode="json")
+
+
+@app.get("/v1/prices")
+def get_sdk_prices():
+    """Serve versioned fixed-point PriceTable for TokenUsageManager."""
+    from controller_config_service import build_price_table
+
+    return build_price_table().model_dump(mode="json")

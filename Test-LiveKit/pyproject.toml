@@ -28,7 +28,12 @@ dependencies = [
     "pyarrow>=18,<25",
     "python-multipart>=0.0.20,<1",
     "huggingface-hub>=1.16.1",
+    "redis>=5.2,<6",
+    "conversation-controller-sdk",
 ]
+
+[tool.uv.sources]
+conversation-controller-sdk = { path = "../conversation-controller-sdk", editable = true }
 
 [dependency-groups]
 dev = ["pytest>=8,<10", "httpx>=0.28,<1", "reportlab>=4.2,<5"]

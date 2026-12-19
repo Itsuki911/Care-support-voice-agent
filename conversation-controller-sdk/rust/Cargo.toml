@@ -1,0 +1,13 @@
+[package]
+name = "conversation_controller_core"
+version = "0.1.0"
+edition = "2021"
+description = "Selective Rust core components for Conversation Controller SDK (Phase 5 benchmark & parity)"
+
+[lib]
+name = "conversation_controller_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bench_baseline"
+path = "src/bin/bench_baseline.rs"

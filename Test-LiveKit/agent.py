@@ -25,6 +25,7 @@ from livekit.plugins import openai
 
 from approvals import ApprovalManager, register_approval_rpc
 from calendar_tools import CalendarTools
+from controller_bridge import ControllerSessionBridge
 from evaluations.post_session_pipeline import spawn_post_session_pipeline
 from gmail_tools import GmailTools
 from memory.factory import MemoryRuntime, create_memory_runtime
@@ -603,6 +604,12 @@ async def entrypoint(ctx: JobContext) -> None:
         )
     # AgentSession は、音声入出力・会話履歴・LLM 呼び出し・割り込み処理を統合する。
     session = AgentSession(**session_options)
+    controller_bridge = await ControllerSessionBridge.from_env_if_enabled(
+        session_id=session_id,
+        user_id=get_memory_user_id(),
+        room_id=room_name,
+        runtime_config=runtime_config,
+    )
 
     def _get_context_stats() -> dict[str, int]:
         history_items = getattr(getattr(session, "history", None), "items", None) or []
@@ -875,6 +882,10 @@ async def entrypoint(ctx: JobContext) -> None:
         old_state = str(getattr(event, "old_state", ""))
         new_state = str(getattr(event, "new_state", ""))
         turn_id = transcript_tracker._current_turn_id
+        if controller_bridge is not None:
+            controller_bridge.on_agent_state_changed(
+                old_state=old_state, new_state=new_state, turn_id=turn_id
+            )
         if old_state == "thinking" and new_state != "thinking":
             emit_status("thinking", "completed", f"think-{turn_id}", "思考完了")
         if old_state == "speaking" and new_state != "speaking":
@@ -899,6 +910,13 @@ async def entrypoint(ctx: JobContext) -> None:
                 output=raw_output,
                 is_error=is_err,
             )
+            if controller_bridge is not None:
+                controller_bridge.on_tool_executed(
+                    tool_name=tool_name,
+                    raw_arguments=raw_args,
+                    is_error=is_err,
+                    turn_id=transcript_tracker._current_turn_id,
+                )
             recorded_tool_results.append(
                 {
                     "tool_name": tool_name,
@@ -918,6 +936,11 @@ async def entrypoint(ctx: JobContext) -> None:
             is_final=is_final,
             timestamp=float(created_at) if isinstance(created_at, (int, float)) else None,
         )
+        if controller_bridge is not None:
+            controller_bridge.on_user_transcribed(
+                is_final=is_final,
+                turn_id=transcript_tracker._current_turn_id,
+            )
         payload = transcript_tracker.on_user_transcribed(
             transcript=transcript_text,
             is_final=is_final,
@@ -1035,6 +1058,11 @@ async def entrypoint(ctx: JobContext) -> None:
                         await secretary_db.close()
                     except Exception:
                         logger.warning("Failed to close secretary DB cleanly", exc_info=True)
+                if controller_bridge is not None:
+                    try:
+                        await controller_bridge.close(reason=reason)
+                    except Exception:
+                        logger.warning("Failed to close controller SDK bridge cleanly", exc_info=True)
                 if rag_runtime is not None:
                     try:
                         await rag_runtime.close()
