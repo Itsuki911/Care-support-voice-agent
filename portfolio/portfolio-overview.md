@@ -498,8 +498,9 @@ Phase 0〜5 の実装後に実際の音声通話・評価サイト目視テス�
   - `Test-LiveKit` へ `MemorySystemService`（`MEMORY_BACKEND=memory_system`、障害時は既存 `PostgresMemoryService` へ安全フォールバック）を実装し実切替。
 - **Controller Active 制御の実反映 (`CONTROLLER_ACTIVE_ENABLED=true`)**:
   - `ControllerSessionBridge` に `on_user_state_changed`・`evaluate_active_tick`・`ActionArbiter` 調停・クールダウン制御・`start_active_loop` を実装し、`agent.py` から `BACKCHANNEL`（相槌）・`PROMPT`（12 秒沈黙フォロー）・`STOP`（安全停止）を `session.say(..., allow_interruptions=True)` / `session.interrupt()` で安全実行するよう接続。
-- **VoiceUX 改善チューニング（案C 適用）**:
-  - 12/19 #1 で `VoiceUX = 0.8 (FAIL)` / `TurnTakingAndFillers = 0.8 (FAIL)` となった主因（①短い相槌「はい」直後の不完全発話断片、②日本語特化ボイスでの英語混在違和感）に対し、Cartesia Sonic 3 のマルチリンガル Voice ID（`f786b574-daa5-4673-aa0c-cbe3e8534c02`）への切替、`agent.py` のターン制御既定値調整（`min_endpointing_delay: 0.6s → 0.85s`、`max_endpointing_delay: 2.0s → 2.5s`、`min_interruption_duration: 0.6s → 0.7s`）、および `prompts/system-v2.md` の短文相槌待機・1ターン内言語一貫性ルール強化を実施。
+- **VoiceUX 改善チューニング＆20:32 実機検証からのフィードバック修正**:
+  - Cartesia Sonic 3 のマルチリンガル Voice ID（`f786b574-daa5-4673-aa0c-cbe3e8534c02`）適用後の実会話（12/19 20:32）で、Redis リース更新の `CLOSED` 遷移（`revision: 228`）および E2E p50 `1,276 ms` / TTS TTFB p50 `289 ms`（過去最速）を達成。
+  - 一方で同検証で判明した3課題（①`MemorySystemService` の `event_type` 表記ゆれによる `/v1/events` 422、②Controller Active `BACKCHANNEL` の発話衝突および終了挨拶後の沈黙フォロー発火、③STT の中国語フィラー誤認識）に対し、`conversation.turn_committed` 修正（ライブ `202 Accepted` 確認済）、`BACKCHANNEL` の既定 `SHADOW` 化＋`mark_closing()` による終了後プロンプト抑止＋`min_endpointing_delay=0.6s` 復元、`prompts/system-v2.md` の誤認識言語ガード追記を実施（27/27 PASS）。
 
 ---
 

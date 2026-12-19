@@ -91,19 +91,21 @@ def build_sdk_config(
     ctrl_section = rt.get("controller") if isinstance(rt.get("controller"), dict) else {}
     raw_features = ctrl_section.get("features") if isinstance(ctrl_section.get("features"), dict) else {}
 
-    def _resolve_feature_mode(feature_name: str, env_var: str) -> FeatureMode:
+    def _resolve_feature_mode(feature_name: str, env_var: str, *, active_on_flag: bool) -> FeatureMode:
         explicit_env = os.getenv(env_var, "").strip().lower()
         if explicit_env in ("passthrough", "shadow", "active"):
             return FeatureMode(explicit_env)
         if feature_name in raw_features:
             return FeatureMode(raw_features[feature_name])
-        if os.getenv("CONTROLLER_ACTIVE_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+        if active_on_flag and os.getenv("CONTROLLER_ACTIVE_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
             return FeatureMode.ACTIVE
         return FeatureMode.SHADOW
 
     features = {
-        "backchannel": _resolve_feature_mode("backchannel", "CONTROLLER_BACKCHANNEL_MODE"),
-        "silence_prompt": _resolve_feature_mode("silence_prompt", "CONTROLLER_SILENCE_PROMPT_MODE"),
+        # Keep backchannel in SHADOW unless explicitly enabled via CONTROLLER_BACKCHANNEL_MODE=active
+        # to prevent `session.say` collisions with LiveKit turn-taking.
+        "backchannel": _resolve_feature_mode("backchannel", "CONTROLLER_BACKCHANNEL_MODE", active_on_flag=False),
+        "silence_prompt": _resolve_feature_mode("silence_prompt", "CONTROLLER_SILENCE_PROMPT_MODE", active_on_flag=True),
     }
 
     # Compute deterministic config_version from non-secret config fields

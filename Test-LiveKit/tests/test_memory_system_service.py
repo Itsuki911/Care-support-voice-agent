@@ -165,6 +165,9 @@ async def test_memory_system_service_crud_and_events():
                 },
             )
         if request.method == "POST" and request.url.path == "/v1/events":
+            body = json.loads(request.content.decode("utf-8"))
+            assert body["event_type"] == "conversation.turn_committed"
+            assert body["sequence"] >= 1
             return httpx.Response(
                 202,
                 json={"status": "accepted", "data": {"task_id": str(uuid.uuid4()), "task_status": "ACCEPTED"}},

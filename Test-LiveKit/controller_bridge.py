@@ -76,6 +76,7 @@ class ControllerSessionBridge:
         self._last_backchannel_at: float = now - 60.0
         self._last_silence_prompt_at: float = now - 60.0
         self._turn_backchannel_count: int = 0
+        self._closing_requested: bool = False
         self._active_loop_task: asyncio.Task[Any] | None = None
         self._stop_event = asyncio.Event()
 
@@ -323,6 +324,10 @@ class ControllerSessionBridge:
         self.shadow_decisions.append(result)
         return result
 
+    def mark_closing(self) -> None:
+        """Suppress proactive silence prompts once the user initiates a closing greeting."""
+        self._closing_requested = True
+
     def evaluate_active_tick(
         self,
         *,
@@ -330,6 +335,8 @@ class ControllerSessionBridge:
         turn_id: str | None = None,
     ) -> DecisionResult:
         """Evaluate live state through RuleBasedController + ActionArbiter for Active execution."""
+        if self._closing_requested:
+            return DecisionResult(suppressed_reason="session_closing")
         now = time.monotonic() if now_mono is None else now_mono
         user_speech_ms = (
             int(max(0.0, (now - self._user_speech_started_at) * 1000.0))

@@ -265,7 +265,7 @@ class MemorySystemService(BaseMemoryService):
             event_payload = {
                 "event_id": str(uuid.uuid4()),
                 "schema_version": 1,
-                "event_type": "conversation.turn.committed",
+                "event_type": "conversation.turn_committed",
                 "occurred_at": (msg.created_at or datetime.now(timezone.utc)).isoformat(),
                 "user_id": user_id,
                 "session_id": session_id,
@@ -273,6 +273,7 @@ class MemorySystemService(BaseMemoryService):
                 "agent_id": "care-support-voice-agent",
                 "config_version": "runtime-v1",
                 "owner_epoch": 1,
+                "sequence": idx,
                 "trace_id": msg.trace_id or uuid.uuid4().hex,
                 "payload": {
                     "sequence": idx,

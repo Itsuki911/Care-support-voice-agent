@@ -203,6 +203,7 @@ def test_controller_bridge_disabled_by_default(monkeypatch):
 
 def test_controller_bridge_active_mode_backchannel_and_silence_prompt(monkeypatch):
     monkeypatch.setenv("CONTROLLER_ACTIVE_ENABLED", "true")
+    monkeypatch.setenv("CONTROLLER_BACKCHANNEL_MODE", "active")
     monkeypatch.setenv("CONTROLLER_SILENCE_PROMPT_MS", "6000")
 
     async def _run() -> None:
@@ -239,6 +240,12 @@ def test_controller_bridge_active_mode_backchannel_and_silence_prompt(monkeypatc
             res_prompt_cool = bridge.evaluate_active_tick(now_mono=t1 + 14.0, turn_id="t1")
             assert res_prompt_cool.should_execute is False
             assert len(bridge.executed_actions) == 2
+
+            # 5. mark_closing suppresses any further proactive prompts
+            bridge.mark_closing()
+            res_closed = bridge.evaluate_active_tick(now_mono=t1 + 99.0, turn_id="t1")
+            assert res_closed.should_execute is False
+            assert res_closed.suppressed_reason == "session_closing"
         finally:
             await bridge.close(reason="active_test_done")
 
