@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package sandbox.v1;
+
+option go_package = "github.com/Itsuki911/care-support-voice-agent/sandbox-engine/protocols/sandbox/v1;sandboxv1";
+
+// Internal control plane API between Python Evaluation Application and Go Sandbox Engine
+// (Design: 02_detailed_design.md Section 4.2).
+service SandboxEngine {
+  rpc StartRun(StartRunRequest) returns (RunHandle);
+  rpc GetRun(RunHandle) returns (RunStatus);
+  rpc WatchRun(WatchRequest) returns (stream EngineEvent);
+  rpc StopRun(StopRunRequest) returns (RunStatus);
+  rpc AckArtifact(ArtifactAck) returns (Ack);
+}
+
+message StartRunRequest {
+  string run_id = 1;
+  string config_digest = 2;
+  string agent_version_id = 3;
+  uint32 parallelism = 4;
+  repeated ConversationSpec conversations = 5;
+}
+
+message ConversationSpec {
+  string conversation_id = 1;
+  string input_ref = 2;
+  string scenario_ref = 3;
+}
+
+message RunHandle {
+  string run_id = 1;
+}
+
+message WatchRequest {
+  string run_id = 1;
+  uint64 after_sequence = 2;
+}
+
+message StopRunRequest {
+  string run_id = 1;
+  string reason = 2;
+}
+
+message RunStatus {
+  string run_id = 1;
+  string state = 2;
+  uint32 completed = 3;
+  uint32 total = 4;
+}
+
+message EngineEvent {
+  string run_id = 1;
+  uint64 sequence = 2;
+  string session_id = 3;
+  string type = 4;
+  bytes payload_json = 5;
+}
+
+message ArtifactAck {
+  string run_id = 1;
+  string session_id = 2;
+  string digest = 3;
+}
+
+message Ack {
+  bool accepted = 1;
+}

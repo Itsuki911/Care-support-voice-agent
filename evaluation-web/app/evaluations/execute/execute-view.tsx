@@ -34,6 +34,8 @@ type Settings = {
   tts_model: string;
   compare_response: boolean;
   compare_tools: boolean;
+  execution_mode?: "legacy" | "sandbox";
+  scenario_version?: string;
 };
 
 type Estimate = { id: string; quote: Quote };
@@ -90,6 +92,11 @@ const TTS_MODELS = [
   { id: "fish-audio/drama-3", label: "fish-audio/drama-3 ($10 / 1M chars)" },
   { id: "fish-audio/s2.1-pro", label: "fish-audio/s2.1-pro ($15 / 1M chars)" },
   { id: "elevenlabs/eleven-flash-v2.5", label: "elevenlabs/eleven-flash-v2.5 ($40 / 1M chars)" },
+];
+
+const SANDBOX_SCENARIOS = [
+  { id: "care-custom-suite:v1", label: "care-custom-suite · v1 (PUBLISHED)" },
+  { id: "memory-isolation-suite:v1", label: "memory-isolation-suite · v1 (VALIDATED)" },
 ];
 
 const usd = (amount: string | number | null) => (amount === null ? "Unpriced" : `$${amount}`);
@@ -346,6 +353,8 @@ function Configure({ versionId }: { versionId?: string }) {
     tts_model: TTS_MODELS[0].id,
     compare_response: true,
     compare_tools: true,
+    execution_mode: "legacy",
+    scenario_version: SANDBOX_SCENARIOS[0].id,
   });
   const [estimate, setEstimate] = useState<Estimate>();
   const [cap, setCap] = useState("");
@@ -479,6 +488,40 @@ function Configure({ versionId }: { versionId?: string }) {
               <fieldset disabled={busy || !!estimate}>
                 <div className="studio-fields">
                   <label>
+                    Execution Mode
+                    <select
+                      aria-label="Execution Mode"
+                      value={settings.execution_mode ?? "legacy"}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          execution_mode: e.target.value as "legacy" | "sandbox",
+                        })
+                      }
+                    >
+                      <option value="legacy">Legacy Runner (STT / Fixture / OpenRouter)</option>
+                      <option value="sandbox">Agent Sandbox (Isolated Test DB · Fail-Closed Reset)</option>
+                    </select>
+                  </label>
+
+                  {settings.execution_mode === "sandbox" && (
+                    <label>
+                      Test Scenario (Published)
+                      <select
+                        aria-label="Test Scenario"
+                        value={settings.scenario_version ?? SANDBOX_SCENARIOS[0].id}
+                        onChange={(e) => setSettings({ ...settings, scenario_version: e.target.value })}
+                      >
+                        {SANDBOX_SCENARIOS.map((sc) => (
+                          <option key={sc.id} value={sc.id}>
+                            {sc.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  <label>
                     Agent Profile
                     <select
                       aria-label="Agent Profile"
@@ -576,6 +619,12 @@ function Configure({ versionId }: { versionId?: string }) {
                     </select>
                   </label>
                 </div>
+
+                {settings.execution_mode === "sandbox" && (
+                  <div className="studio-banner" style={{ marginTop: 12 }}>
+                    Sandbox Mode: isolated per-session PostgreSQL schema/role, fail-closed worker reset, rule-first assertions (LLM Judge cannot override required FAIL), and no silent fallback to legacy runner. <Link href="/scenarios">Inspect Scenarios →</Link>
+                  </div>
+                )}
 
                 {version.category === "Voice" && (
                   <p className="detail" style={{ marginTop: 12 }}>

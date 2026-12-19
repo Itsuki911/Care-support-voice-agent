@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  Activity, AudioLines, BarChart3, Clock3, Database, DollarSign, FileText, GitCompareArrows,
+  Activity, AudioLines, BarChart3, Brain, Clock3, Cpu, Database, DollarSign, FileCheck2, FileText, GitCompareArrows,
   House, Menu, MessageCircle, Settings, Shield, SlidersHorizontal, Sparkles, Tag, TrendingUp, X,
 } from "lucide-react";
 import ThemeToggle from "./components/theme-toggle";
@@ -17,6 +17,8 @@ const groups = [
       [Sparkles, "Insights"],
       [BarChart3, "Evaluations"],
       [BarChart3, "Eval Monitoring"],
+      [Brain, "Memory"],
+      [Cpu, "Hardware"],
       [DollarSign, "Cost"],
     ],
   },
@@ -38,6 +40,7 @@ const groups = [
     label: "DATA & EXPERIMENTS",
     items: [
       [Database, "Datasets"],
+      [FileCheck2, "Scenarios"],
       [GitCompareArrows, "Experiments"],
     ],
   },
@@ -55,6 +58,8 @@ const destinations: Record<string, { section: string; href: string } | undefined
   "Traces": { section: "traces", href: "/traces" },
   "Insights": { section: "insights", href: "/insights" },
   "Eval Monitoring": { section: "evaluator-monitoring", href: "/evaluators/monitoring" },
+  "Memory": { section: "memory", href: "/memory" },
+  "Hardware": { section: "hardware", href: "/hardware" },
   "Evaluations": { section: "evaluations", href: "/evaluations" },
   "Cost": { section: "costs", href: "/costs" },
   "Safety Evaluation": { section: "safety", href: "/safety" },
@@ -64,12 +69,13 @@ const destinations: Record<string, { section: string; href: string } | undefined
   "Observability Settings": { section: "observability-config", href: "/config/observability" },
   "Config History": { section: "config-history", href: "/config/history" },
   "Datasets": { section: "datasets", href: "/datasets" },
+  "Scenarios": { section: "scenarios", href: "/scenarios" },
   "Experiments": { section: "experiments", href: "/experiments" },
   "Annotations": { section: "annotations", href: "/annotations" },
   "Run History": { section: "runs", href: "/runs" },
 };
 
-export default function Sidebar({ section }: { section: "dashboard" | "sessions" | "traces" | "insights" | "evaluations" | "evaluator-monitoring" | "costs" | "safety" | "agent-config" | "evaluator-config" | "safety-config" | "observability-config" | "config-history" | "datasets" | "annotations" | "experiments" | "runs" }) {
+export default function Sidebar({ section }: { section: "dashboard" | "sessions" | "traces" | "insights" | "evaluations" | "evaluator-monitoring" | "memory" | "hardware" | "costs" | "safety" | "agent-config" | "evaluator-config" | "safety-config" | "observability-config" | "config-history" | "datasets" | "scenarios" | "annotations" | "experiments" | "runs" }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (

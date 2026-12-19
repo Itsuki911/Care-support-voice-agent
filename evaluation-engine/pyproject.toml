@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling>=1.25,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-evaluation-engine"
+version = "0.1.0"
+description = "Scenario management, Artifact store, Rule Assertion Engine, Judge Context Builder, Aggregator, and LLM Budget Gateway"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "agent-evaluation-sdk",
+    "pydantic>=2.10,<3",
+]
+
+[tool.uv.sources]
+agent-evaluation-sdk = { path = "../evaluation-sdk", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+    "pytest-asyncio>=0.24,<2",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["evaluation_engine"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+testpaths = ["tests"]
