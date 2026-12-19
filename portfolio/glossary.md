@@ -376,3 +376,43 @@
 - **一言で**: 話の途中の「はい・うん」などの相槌と、本当の割り込みを区別し、誤って止まった応答を再開する制御。
 - **詳しい解説**: 音声対話では環境音や短い相槌で AI の発話が止まると体験が悪化します。最小割り込み時間・最小語数や `false_interruption_timeout` による自動再開で中断率を下げます。
 - **このシステムでの使われ方**: `Test-LiveKit/agent.py` で割り込み閾値と自動復帰を設定し、`voice.interruption_control` / `voice.backchannel_detection` / `voice.false_interruption_recovery` として Langfuse に記録・評価サイトの `/traces/[id]` で可視化しています。
+
+### Fencing Token / `owner_epoch`（所有権世代）
+- **一言で**: 分散ワーカーの交代時に、古いワーカーからの遅延した書き込みを確実に拒否するための単調増加番号。
+- **詳しい解説**: ネットワーク遅延や一時停止で古いワーカーが生き残った場合、TTL 付きロックだけでは二重更新（Split-brain）を防げません。所有権獲得のたびに世代番号（`owner_epoch`）を原子的に増やし、古い世代の更新を拒否します。
+- **このシステムでの使われ方**: `Test-LiveKit/shared_contracts.py` の `CorrelationContext` で共通契約として定義し、`Test-LiveKit/tests/test_phase0_poc.py` で Redis Lua スクリプトによる原子的 CAS と旧 Worker 拒否を検証しています。
+
+### Redis Streams / `XAUTOCLAIM`
+- **一言で**: Redis 上で非同期タスクを消費者グループへ配信し、異常終了したワーカーの未完了タスクを別ワーカーが引き継ぐ仕組み。
+- **詳しい解説**: `XADD` でイベントを追記し、`XREADGROUP` でワーカーが処理、`XACK` で完了を記録します。ワーカーが `XACK` 前に落ちても、一定時間未処理のまま残ったメッセージを別ワーカーが `XAUTOCLAIM` で回収して再処理できます。
+- **このシステムでの使われ方**: Agent Memory System の非同期記憶更新キュー（`am:v1:streams:update`）の配送基盤として採用し、`infrastructure/compose.phase0.yaml` の AOF 有効 Redis コンテナ上で `XADD` → `XREADGROUP` → `XAUTOCLAIM` → `XACK` の復旧フローを実機検証しています。
+
+### Bounded Priority Queue / Safety Halt Gate（優先度付き有界キューと安全停止ゲート）
+- **一言で**: イベントを重要度別の有限キューに振り分け、安全系イベントすら詰まる過負荷時には即座に独自制御を止める保護機構。
+- **詳しい解説**: 無制限キューは過負荷時にメモリ枯渇や遅延増大を招きます。CRITICAL（停止・認可）・REALTIME（音声発話）・BACKGROUND（使用量記録）に分離し、CRITICAL が溢れた瞬間に安全停止フラグを立てることで事故を防ぎます。
+- **このシステムでの使われ方**: `conversation-controller-sdk/python/conversation_controller/core/event_dispatcher.py` の `SessionEventDispatcher` に実装し、重複抑止・旧世代棄却とあわせてセッション単位の直列状態遷移を保護しています。
+
+### Shadow モード / Action Arbiter（影運用と行動調停器）
+- **一言で**: 新しい制御ルールを実際には発火させずに「もし実行していたら」の判断だけ記録する運用方式（Shadow）と、複数候補から安全・優先度・鮮度で 1 つを選ぶ調停器（Arbiter）。
+- **詳しい解説**: 音声エージェントの相づちや沈黙声かけをいきなり本番有効化すると誤発話リスクがあります。Shadow で LiveKit 標準動作と比較評価し、安全基準を満たした機能だけ Active へ移行します。Arbiter は期限切れや旧世代候補を棄却します。
+- **このシステムでの使われ方**: `conversation-controller-sdk/python/conversation_controller/components/controller/policy.py` の `RuleBasedController` と `ActionArbiter` で実装し、決定論的 Replay テストで再現性を検証しています。
+
+### Transactional Outbox パターン（トランザクショナル・アウトボックス）
+- **一言で**: 業務データ（会話原文・タスク）と非同期配送イベント（Outbox）を同じ DB トランザクションで保存し、メッセージ欠落を防ぐ設計パターン。
+- **詳しい解説**: DB 保存と Redis/キュー送信を別々に行うと、途中でプロセスが落ちた際に「DB にはあるがキューに届かない」不整合が起きます。Outbox テーブルへ同一トランザクションで書くことで確実に配送・再送できます。
+- **このシステムでの使われ方**: `services/memory-system/src/agent_memory/repositories/postgres.py` で `conversation.messages`・`queue.memory_tasks`・`queue.outbox` を単一 PostgreSQL トランザクションで原子保存しています。
+
+### RRF（Reciprocal Rank Fusion）
+- **一言で**: ベクトル検索とキーワード検索など複数ランキングを順位ベースで統合するスコア融合手法。
+- **詳しい解説**: 各検索結果の順位 `rank` に対して `1 / (k + rank)` を加算するため、モデルや検索方式ごとの生スコア尺度の違いに左右されにくく、安定して上位候補を統合できます。
+- **このシステムでの使われ方**: `services/memory-system/src/agent_memory/services/search_service.py` で Semantic 検索と Lexical 検索の候補を RRF で融合し、`memory.memory_registry` の有効・未失効・同一ユーザー照合およびトークン予算クランプを経てコンテキストを生成しています。
+
+### Rule-First Aggregation（ルール主軸・LLM 補助評価）
+- **一言で**: DB 状態・禁止操作・隔離検証などの事実判定をプログラムの決定論的ルールで確定し、LLM 評価は補助にとどめる評価方式。
+- **詳しい解説**: LLM-as-a-Judge だけで合否を決めると、DB 更新失敗や禁止操作を見逃して高得点をつけるリスクがあります。必須ルールの FAIL は LLM のスコアで上書きできない構造にし、証跡不足も PASS にせず `INCONCLUSIVE` とします。
+- **このシステムでの使われ方**: `evaluation-engine/evaluation_engine/assertions/engine.py` と `aggregator/verdict.py` で実装し、T13（ルール優先）・T14（証跡不足）・T15（Judge 障害時ルール保持）をテストで保証しています。
+
+### Fail-Closed Session Reset & Quarantine（フェイルクローズド・リセットと隔離破棄）
+- **一言で**: 再利用する評価用 Worker の状態初期化と独立検査を行い、少しでも残留や異常があれば再利用せず必ず破棄・再作成する安全原則。
+- **詳しい解説**: 評価コンテナを会話ごとに再利用すると起動コストを削減できますが、前会話のファイル・プロセス・DB 接続が残留すると次会話の評価が汚染されます。独立検査が 1 項目でも失敗した場合は `QUARANTINED` にして破棄します。
+- **このシステムでの使われ方**: `sandbox-engine/internal/reset/reset.go` と `internal/manager/manager.go` に実装し、T05・T06（Canary 残留時の再利用禁止・破棄再作成）を Go テストで検証しています。

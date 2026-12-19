@@ -3,7 +3,7 @@
 2026-11-30 の観測画面改善では、Langfuse に `totalCost` がなくても記録済み入力・出力コストから生成リクエストの小計を算出し、セッション ID の一致条件を厳格化しました。会話とスパンを開閉可能にし、評価をセッション単位で表示します。新しい会話には LiveKit の発言 ID と OpenTelemetry のトレース・親スパン ID を保存し、対応するアシスタント発言に生成トークン・コスト・所要時間を表示します。過去の会話や、複数発言が同じ処理を共有する場合は正確に分配できないため N/A とします。保存は既存の会話保存機能に依存します。
 
 > **対象範囲**: 本ドキュメントは `development plan/roadmap.md` および Git コミット履歴・各種設計資料に基づき、現時点で実装・検証済みの **Level 0 〜 Level 4** および **TEST-秘書モード（ローカル評価検証用）** の範囲をまとめています（未着手の **Level 3B の GCP 移行** は今後の展望としています）。  
-> **最終更新日**: 2026-12-12（基準コミット `ba25a72` と時間帯によるテーマ自動切替の変更を含む）
+> **最終更新日**: 2026-12-19（基準コミット `9e19434` ＋ Phase 0 横断 PoC・共通土台整備を含む）
 
 ---
 
@@ -428,6 +428,39 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 | DeepEval 自動評価の未完了（`scores = 0`） | `.env` の `EVAL_JUDGR_MODEL` タイポ、Windows バックグラウンド起動時の UTF-8 未指定による `cp1252` `UnicodeEncodeError`、`logging.basicConfig` 未設定、単一指標失敗時の全体中断 | `.env` を `EVAL_JUDGE_MODEL` に修正、`spawn_post_session_pipeline` に `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8` / `DEEPEVAL_TELEMETRY_OPT_OUT=YES` を付与、`main()` の UTF-8 再設定＋ログ出力化、および指標単位の例外隔離を追加 |
 | ツールエラーが `Tool approval failed` と誤表記 | 実際は承認後の Gmail OAuth 未設定エラーだったが、`session_monitor.py` が `failed` / `result_unknown` にも `Tool approval ...` を設定していた | 承認段階の失敗（`expired` / `cancelled`）と実行段階の失敗（`failed` / `result_unknown`）で `Tool approval` / `Tool execution` を明確に分離 |
 | 終了時の記憶抽出スパン未記録 | `test_memory_tools.py` の意図通り、終了ボタンを押さない切断では抽出しない設計（終了ボタン経由の 19:16 セッションでは全 5 スパン記録を確認） | 既存設計・テスト契約を維持（誤変更を防止） |
+
+### サイクル 6: Phase 0 横断 PoC ＋ Phase 1 Conversation Controller SDK 基盤・API・LiveKit 統合（2026-12-19）
+
+次期アーキテクチャ設計（`design/` 配下の Conversation Controller SDK・Agent Memory System・Agent Evaluation Sandbox）に基づき、Phase 0（横断 PoC）および Phase 1（Conversation Controller SDK コア・機能コンポーネント・設定配信 API・LiveKit Passthrough/Shadow 接続）を完了しました。
+
+- **Phase 0 ローカル検証基盤 (`infrastructure/compose.phase0.yaml`, `infrastructure/postgres/init/01_init_extensions.sql`)**:
+  - Test PostgreSQL（`pgvector/pgvector:pg16`, `127.0.0.1:55432`, DB `agent_test`）と Local Redis（`redis:7-alpine`, `127.0.0.1:56379`, AOF 永続化有効）を独立ポート・専用 volume で構成。`pgvector` 拡張は管理側専用 `extensions` スキーマへ事前導入し、`PUBLIC` 権限を剥奪。
+- **Phase 0 横断共通契約・PoC (`Test-LiveKit/shared_contracts.py`, `tests/test_phase0_poc.py`, 7/7 PASS)**:
+  - 不変の `CorrelationContext`、非衝突 Redis Namespace ヘルパー（`ccsdk:v1:` / `am:v1:`）、Sandbox Test DB 安全識別子検証を実装。PostgreSQL セッション単位 Schema/Role 最小権限、`mem0ai==2.2.1` の管理側事前作成＋`_collection_ensured = True` および `infer=False` による `operation_id` 保持、Redis AOF・Lua フェンシング・Streams `XAUTOCLAIM` を実機実証。
+- **Phase 1-A / 1-B / 4-A Conversation Controller SDK (`conversation-controller-sdk/`, 22/22 PASS)**:
+  - 独立 Python パッケージとして不変の `Event` / `Action` / `SDKConfig`（必須安全制限の無効化禁止・SHA-256 ハッシュ固定）、`RedisSessionRepository`（Hash-tag キー `ccsdk:v1:{<session_id>}:*` ＋ Lua 原子的 `owner_epoch`/lease フェンシング）、優先度別有界キュー＋安全停止ゲート付き `SessionEventDispatcher`、別 Worker 自動復旧・Redis 障害時 `DEGRADED` 縮退を実装。
+  - 5 機能コンポーネントすべてを Python ベースラインで完成：`ExecutionGuard`（階層制限・同一/交互ループ検知・承認ゲート）、`TokenUsageManager`（`Decimal` 固定小数点・並列原子的予算予約・`request_id` 重複防止）、`RuleBasedController`（Passthrough/Shadow/Active、決定論的 Replay）＋ `ActionArbiter`、`AudioPreprocessor`（16kHz int16 PCM の RMS/ピーク/クリッピング率/ZCR/エネルギー変動/PTS フレーム欠落検知）、`ParallelTaskExecutor`（優先度キュー・過負荷時の低優先度シェディング＆安全タスク保護・動的並列数スケール）＋ `HttpConfigProvider`。
+- **Phase 1-C 設定配信 API ＋ LiveKit 非破壊統合 (`Test-LiveKit/controller_config_service.py`, `controller_bridge.py`, `evaluations/dataset_api.py`, `agent.py`, `tests/test_controller_integration.py`, 5/5 PASS)**:
+  - 既存 `dataset_api.py`（Bearer 認証保護下）へ `GET /v1/configs/{agent_id}` および `GET /v1/prices` を追加し、`HttpConfigProvider` / `TokenUsageManager` との E2E 契約疎通を検証。
+  - `agent.py` へ `CONTROLLER_SDK_ENABLED=true` 時のみ有効化する `ControllerSessionBridge` を非破壊統合（既定無効・失敗時標準会話維持・Shadow 候補記録と Guard 監視・冪等クローズ）。
+- **Phase 2 Agent Memory System 独立サービス (`services/memory-system/`, 6/6 実機結合テスト PASS)**:
+  - 独立 Python パッケージとして PostgreSQL 6 スキーマ（`identity / memory / conversation / runtime / queue / audit`）およびユーザー跨ぎ防止複合 FK を備えた Alembic 移行（`0001_six_schema_foundation`）を構築し、`upgrade`/`downgrade` 往復を実 PostgreSQL で検証。
+  - FastAPI Memory Gateway（Bearer サービス認証＋`X-Authenticated-User-Id` スコープ強制・不一致時 403＋`audit.security_events` 記録）を実装し、`POST /v1/events` で原文保存＋`queue.memory_tasks`＋`queue.outbox` の同一トランザクション永続化・冪等重複抑止・旧 `owner_epoch` 409 拒否、および Redis `am:v1:` 作業記憶のユーザー分離を実機検証。
+  - `OutboxPublisher`（`FOR UPDATE SKIP LOCKED` → Redis Streams `am:v1:streams:update`）と単一 `MemoryUpdateWorker`（`queue.user_write_locks` によるユーザー単位排他・単調増加 `fence`、`queue.operations` 台帳先行コミット、PG 終端＋`audit.memory_history` 確定後の `XACK`、重複配送冪等スキップ、`XAUTOCLAIM` 復旧、リトライ上限超過の `DEAD` DLQ 遷移）を実 PostgreSQL + 実 Redis 上で検証。
+  - `langgraph==1.3.5` + `langgraph-checkpoint-postgres==3.3.0` (`AsyncPostgresSaver`) による書込み・機密フィルタ・`procedural` 承認 `interrupt`/`Command(resume=...)` の永続再開、および RRF ハイブリッド検索（`memory_registry` 照合による失効・削除・他ユーザー除外 0 件漏洩、トークン予算クランプ、タイムアウト安全縮退 `degraded=True`）と `POST /v1/memories/search`・`POST /v1/approvals/{id}/decisions` を実機検証。
+- **Phase 3-A / 3-B Agent Evaluation Sandbox 基盤 (`evaluation-sdk/` 2/2 PASS, `evaluation-engine/` 4/4 PASS, `sandbox-engine/` Go 4/4 PASS)**:
+  - `evaluation-sdk/` に JSON Lines v1 プロトコル（1 行 256 KiB 上限・未知 type / Session ID 不一致拒否）と `EvaluationAgent` / `JsonlWorkerRunner` を実装。
+  - `evaluation-engine/` に Scenario 版管理（`DRAFT → VALIDATED → PUBLISHED` 不変・再現 digest）、秘密自動マスキング＋atomic rename 不変 `ArtifactStore`、ルール主軸 `AssertionEngine`（証跡不足 `UNKNOWN`・監査ベースの禁止操作検知）、`JudgeContextBuilder`、`DeterministicAggregator`（必須ルール FAIL / 隔離違反は LLM Judge 100 点でも上書き不可、Judge 障害時もルール結果保持）、および `LlmBudgetGateway`（モデル Allowlist・短命セッショントークン・並列予約上限強制・未確定課金保持・停止後拒否）を実装し、受入条件 T10・T13〜T18 を検証。
+  - `sandbox-engine/`（Go 1.23 モジュール、`golang:1.23-alpine` コンテナで `go test` / `go build` 検証）に `ledger`（Worker/Resource 台帳・generation/lease 排他・自サービス所有孤立資源回収）、`provider`（`DockerProvider`: Docker Engine HTTP API v1.45 経由で `ReadonlyRootfs=true` / `CapDrop=["ALL"]` / `no-new-privileges:true` / `Privileged=false` / `NetworkMode=none` / `PidsLimit` / `managed_by` ラベルを強制）、`reset`（fail-closed Reset ＋ 独立 Isolation Verification）、`manager`（2〜5 並列 Worker Pool 再利用・Reset 失敗時 `QUARANTINED` 破棄再作成・キャンセル時全回収・冪等 `run_id+config_digest`）、および `protocols/proto/sandbox/v1/sandbox.proto` 準拠の定数時間 Bearer 認証付き `server`（`StartRun` / `GetRun` / `StopRun` / `AckArtifact`）＋ Python `SandboxEngineClient` を実装し、受入条件 T05・T06・T07・T11・T12 およびセキュリティ契約を検証（Go 6/6 PASS、Python `evaluation-engine` 6/6 PASS）。
+- **Phase 4-B E2E 独自シナリオ統合＆Python ベースライン実測 (`evaluation-engine/` 5/5 PASS, `conversation-controller-sdk/benches/python_baseline.py`)**:
+  - `E2EScenarioRunner` で `evaluation-sdk`（JSONL v1）× `evaluation-engine`（Published Scenario → `LlmBudgetGateway` → `ArtifactStore` → `AssertionEngine` → `JudgeContextBuilder` → `DeterministicAggregator`）を接続し、低/中/高難易度の独自評価シナリオ 3 本（正常更新 PASS・監査ログでの禁止削除検知 FAIL・証跡欠損 INCONCLUSIVE）を E2E 検証。
+  - `conversation-controller-sdk` 純 Python ベースライン実測（CPython 3.11）: `RuleBasedController` 1 万件 `p50=6.4µs / p99=14.6µs`、`ExecutionGuard` 1 万件 `p50=8.2µs / p99=19.2µs`、`AudioPreprocessor` (16kHz/20ms) 1,000 フレーム `p50=42.4µs / p99=75.2µs`。方針 D07 に従い、現時点のルール制御は Python 維持が妥当であり、将来の FFT/リサンプリング導入時の Audio DSP が最有力な Rust 化候補であることを定量確認。
+- **Phase 5-A 選択的 Rust コア実装＆ベンチマーク比較 (`conversation-controller-sdk/rust/`, `cargo test` 3/3 PASS, `design/PHASE5_RUST_BENCHMARK_REPORT.md`)**:
+  - 外部クレート依存ゼロの単一 Rust crate（`controller.rs` / `guard.rs` / `audio.rs`）を実装し、`rust:1.83-alpine` コンテナで Python 版との挙動同等性テスト（3/3 PASS）および `--release` ベンチマークを実測。
+  - Rust 単体実測値：`Controller` `p50=0.020µs`（~320x）、`Guard` `p50=0.120µs`（~68x）、`AudioPreprocessor` `p50=0.361µs`（~117x）。方針 D07 に基づき、`Controller` / `Guard` は絶対時間が極小のため Python 維持とし、`AudioPreprocessor` を将来の FFT・多並列音声処理時の PyO3 導入最有力候補としてレポート化。
+- **`evaluation-web/` UI 統合 (`app/scenarios`, `app/memory`, `app/hardware`, `app/api/system/hardware`, `app/sidebar.tsx`, `app/evaluations/execute/execute-view.tsx`)**:
+  - 既存英語 UI・フラットデザイン・セマンティックトークンへ統一し、**Test Scenarios**（`/scenarios`：Published/Validated/Draft 一覧・必要 capability・ルール主軸 Assertion 定義）、**Agent Memory System**（`/memory`：5 分類記憶・PostgreSQL 6 スキーマ・安全縮退方針、秘匿本文非表示）、**Hardware & Runtime Monitor**（`/hardware` ＋ `/api/system/hardware`：実ホスト OS CPU/RAM ライブ取得・`ParallelTaskExecutor` 優先度ポリシー・Phase 5 ベンチマーク比較）を追加。
+  - `/evaluations/execute` へ既存の `legacy` 評価経路を完全維持したまま `Execution Mode`（`legacy` | `sandbox`）および Published Scenario 選択 UI（暗黙フォールバック禁止明示）を追加。`npm run typecheck`・`next build` 成功。
 
 ---
 
