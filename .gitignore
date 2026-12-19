@@ -9,3 +9,10 @@ export/evaluation_reports/auto_eval.log
 # Local settings from Agent settings screen
 Test-LiveKit/.agent-runtime-config.json
 Test-LiveKit/.agent-runtime-config.json.*
+
+# Python virtualenvs, caches, and build artifacts across packages
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/

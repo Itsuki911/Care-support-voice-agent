@@ -1,0 +1,36 @@
+services:
+  test-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: voice-agent-phase0-test-postgres
+    environment:
+      POSTGRES_USER: sandbox_admin
+      POSTGRES_PASSWORD: sandbox_admin_dev_only
+      POSTGRES_DB: agent_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - phase0_test_pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sandbox_admin -d agent_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  local-redis:
+    image: redis:7-alpine
+    container_name: voice-agent-phase0-redis
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    ports:
+      - "127.0.0.1:56379:6379"
+    volumes:
+      - phase0_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  phase0_test_pgdata:
+  phase0_redis_data:
