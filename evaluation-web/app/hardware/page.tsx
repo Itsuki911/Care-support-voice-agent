@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Cpu, RotateCcw } from "lucide-react";
 import Sidebar from "../sidebar";
+import "../observation-list.css";
 import "../datasets/datasets.css";
 
 type HardwarePayload = {
@@ -55,20 +57,23 @@ export default function HardwarePage() {
   }, []);
 
   return (
-    <div className="app">
+    <div className="shell">
       <Sidebar section="hardware" />
-      <main>
-        <div className="panel-heading" style={{ marginBottom: 16 }}>
-          <div>
-            <h1>Hardware &amp; Runtime Monitor</h1>
-            <p className="detail">
-              Live host telemetry and Conversation Controller SDK <code>ParallelTaskExecutor</code> scheduling bounds (Design Section 10).
-            </p>
+      <main className="observation-list studio">
+        <header>
+          <div className="heading">
+            <span className="home"><Cpu size={22} /></span>
+            <div>
+              <h1>Hardware &amp; Runtime Monitor</h1>
+              <p>Live host telemetry and Conversation Controller SDK ParallelTaskExecutor scheduling bounds</p>
+            </div>
           </div>
-          <button type="button" className="studio-btn" onClick={() => void refresh()}>
-            Refresh
-          </button>
-        </div>
+          <div className="studio-header-actions">
+            <button type="button" className="studio-btn" onClick={() => void refresh()}>
+              <RotateCcw size={14} /> Refresh
+            </button>
+          </div>
+        </header>
 
         {error && <div role="alert" className="studio-banner error">{error}</div>}
 

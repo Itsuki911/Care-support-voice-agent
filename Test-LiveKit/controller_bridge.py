@@ -83,7 +83,7 @@ class ControllerSessionBridge:
         sdk = ConversationControllerSDK(
             repository=repo,
             config_provider=provider,
-            heartbeat_interval_seconds=0,
+            heartbeat_interval_seconds=5.0 if redis_url else 0,
         )
         await sdk.initialize()
         handle = await sdk.create_session(

@@ -1,6 +1,10 @@
 import Link from "next/link";
+import { FileCheck2, Play } from "lucide-react";
 import Sidebar from "../sidebar";
+import "../observation-list.css";
 import "../datasets/datasets.css";
+
+export const metadata = { title: "Scenarios | Voice Agent Lab" };
 
 type ScenarioSummary = {
   id: string;
@@ -63,20 +67,23 @@ export default function ScenariosPage() {
   const totalAssertions = SCENARIOS.reduce((acc, s) => acc + s.requiredAssertions, 0);
 
   return (
-    <div className="app">
+    <div className="shell">
       <Sidebar section="scenarios" />
-      <main>
-        <div className="panel-heading" style={{ marginBottom: 16 }}>
-          <div>
-            <h1>Test Scenarios</h1>
-            <p className="detail">
-              Immutable scenario manifests decoupled from datasets. Rule-based assertions take precedence over auxiliary LLM Judge scores.
-            </p>
+      <main className="observation-list studio">
+        <header>
+          <div className="heading">
+            <span className="home"><FileCheck2 size={22} /></span>
+            <div>
+              <h1>Test Scenarios</h1>
+              <p>Immutable scenario manifests decoupled from datasets. Rule-based assertions take precedence over LLM Judge scores.</p>
+            </div>
           </div>
-          <Link href="/evaluations/execute" className="studio-link-btn primary">
-            Run in Sandbox →
-          </Link>
-        </div>
+          <div className="studio-header-actions">
+            <Link href="/evaluations/execute" className="studio-link-btn accent-outline">
+              <Play size={14} /> Run in Sandbox
+            </Link>
+          </div>
+        </header>
 
         <section className="metrics-frameless" aria-label="Scenario metrics">
           <div className="metric-plain">

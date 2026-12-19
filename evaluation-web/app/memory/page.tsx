@@ -1,5 +1,9 @@
+import { Brain } from "lucide-react";
 import Sidebar from "../sidebar";
+import "../observation-list.css";
 import "../datasets/datasets.css";
+
+export const metadata = { title: "Memory | Voice Agent Lab" };
 
 const SCHEMAS = [
   { schema: "identity", tables: "users", role: "Canonical user identity & scope root" },
@@ -20,18 +24,21 @@ const MEMORY_CLASSES = [
 
 export default function MemorySystemPage() {
   return (
-    <div className="app">
+    <div className="shell">
       <Sidebar section="memory" />
-      <main>
-        <div className="panel-heading" style={{ marginBottom: 16 }}>
-          <div>
-            <h1>Agent Memory System</h1>
-            <p className="detail">
-              Independent FastAPI Memory Gateway (<code>services/memory-system</code>) · PostgreSQL 6-schema Outbox · Redis Streams (<code>am:v1:</code>) · LangGraph PG Checkpointer. Sensitive memory bodies are hidden by default.
-            </p>
+      <main className="observation-list studio">
+        <header>
+          <div className="heading">
+            <span className="home"><Brain size={22} /></span>
+            <div>
+              <h1>Agent Memory System</h1>
+              <p>Independent FastAPI Memory Gateway · PostgreSQL 6-schema Outbox · Redis Streams (am:v1) · LangGraph PG Checkpointer</p>
+            </div>
           </div>
-          <span className="studio-badge pass">6-Schema Ready</span>
-        </div>
+          <div className="studio-header-actions">
+            <span className="studio-badge pass">6-Schema Ready</span>
+          </div>
+        </header>
 
         <section className="metrics-frameless" aria-label="Memory architecture metrics">
           <div className="metric-plain">
