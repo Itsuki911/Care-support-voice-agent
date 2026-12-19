@@ -5,6 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -89,9 +90,20 @@ def build_sdk_config(
 
     ctrl_section = rt.get("controller") if isinstance(rt.get("controller"), dict) else {}
     raw_features = ctrl_section.get("features") if isinstance(ctrl_section.get("features"), dict) else {}
+
+    def _resolve_feature_mode(feature_name: str, env_var: str) -> FeatureMode:
+        explicit_env = os.getenv(env_var, "").strip().lower()
+        if explicit_env in ("passthrough", "shadow", "active"):
+            return FeatureMode(explicit_env)
+        if feature_name in raw_features:
+            return FeatureMode(raw_features[feature_name])
+        if os.getenv("CONTROLLER_ACTIVE_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+            return FeatureMode.ACTIVE
+        return FeatureMode.SHADOW
+
     features = {
-        "backchannel": FeatureMode(raw_features.get("backchannel", FeatureMode.SHADOW.value)),
-        "silence_prompt": FeatureMode(raw_features.get("silence_prompt", FeatureMode.SHADOW.value)),
+        "backchannel": _resolve_feature_mode("backchannel", "CONTROLLER_BACKCHANNEL_MODE"),
+        "silence_prompt": _resolve_feature_mode("silence_prompt", "CONTROLLER_SILENCE_PROMPT_MODE"),
     }
 
     # Compute deterministic config_version from non-secret config fields

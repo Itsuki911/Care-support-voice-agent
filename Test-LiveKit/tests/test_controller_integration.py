@@ -116,7 +116,11 @@ def test_dataset_api_serves_price_table_for_token_usage_manager(monkeypatch):
     asyncio.run(_run())
 
 
-def test_controller_bridge_passthrough_shadow_and_guard_lifecycle():
+def test_controller_bridge_passthrough_shadow_and_guard_lifecycle(monkeypatch):
+    monkeypatch.setenv("CONTROLLER_ACTIVE_ENABLED", "false")
+    monkeypatch.delenv("CONTROLLER_BACKCHANNEL_MODE", raising=False)
+    monkeypatch.delenv("CONTROLLER_SILENCE_PROMPT_MODE", raising=False)
+
     async def _run() -> None:
         bridge = await ControllerSessionBridge.create(
             session_id=f"bridge-{secrets.token_hex(4)}",
@@ -195,3 +199,47 @@ def test_controller_bridge_disabled_by_default(monkeypatch):
         )
     )
     assert res is None
+
+
+def test_controller_bridge_active_mode_backchannel_and_silence_prompt(monkeypatch):
+    monkeypatch.setenv("CONTROLLER_ACTIVE_ENABLED", "true")
+    monkeypatch.setenv("CONTROLLER_SILENCE_PROMPT_MS", "6000")
+
+    async def _run() -> None:
+        bridge = await ControllerSessionBridge.create(
+            session_id=f"bridge-active-{secrets.token_hex(4)}",
+            user_id="user-active",
+            room_id="room-active",
+            redis_url=None,
+        )
+        try:
+            assert bridge.has_active_features is True
+
+            # 1. Sustained user speech -> Active BACKCHANNEL executes
+            bridge.on_user_state_changed(old_state="listening", new_state="speaking", turn_id="t1")
+            t0 = bridge._user_speech_started_at or 0.0
+            res_bc = bridge.evaluate_active_tick(now_mono=t0 + 2.5, turn_id="t1")
+            assert res_bc.should_execute is True
+            assert res_bc.candidate is not None
+            assert res_bc.candidate.action_type.value == "BACKCHANNEL"
+
+            # 2. Immediate next tick suppressed by backchannel cooldown
+            res_bc_cool = bridge.evaluate_active_tick(now_mono=t0 + 3.0, turn_id="t1")
+            assert res_bc_cool.should_execute is False
+
+            # 3. User finishes speaking -> Extended silence -> Active PROMPT executes once
+            bridge.on_user_state_changed(old_state="speaking", new_state="listening", turn_id="t1")
+            t1 = bridge._last_activity_at
+            res_prompt = bridge.evaluate_active_tick(now_mono=t1 + 7.0, turn_id="t1")
+            assert res_prompt.should_execute is True
+            assert res_prompt.candidate is not None
+            assert res_prompt.candidate.action_type.value == "PROMPT"
+
+            # 4. Silence prompt cooldown prevents spam
+            res_prompt_cool = bridge.evaluate_active_tick(now_mono=t1 + 14.0, turn_id="t1")
+            assert res_prompt_cool.should_execute is False
+            assert len(bridge.executed_actions) == 2
+        finally:
+            await bridge.close(reason="active_test_done")
+
+    asyncio.run(_run())

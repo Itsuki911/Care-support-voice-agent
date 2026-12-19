@@ -797,5 +797,55 @@ class MemoryPostgresRepository:
                 "approver_id": approver_id,
             }
 
+    async def soft_delete_registry_record(
+        self,
+        *,
+        user_id: str,
+        memory_id: uuid.UUID,
+    ) -> bool:
+        async with self._engine.begin() as conn:
+            res = await conn.execute(
+                text(
+                    """
+                    UPDATE memory.memory_registry
+                    SET state = 'DELETED', deleted_at = NOW(), updated_at = NOW()
+                    WHERE user_id = :uid AND (id = :mid OR mem0_id = :mid) AND deleted_at IS NULL
+                    """
+                ),
+                {"uid": user_id, "mid": memory_id},
+            )
+            return bool(res.rowcount and res.rowcount > 0)
+
+    async def update_registry_record(
+        self,
+        *,
+        user_id: str,
+        memory_id: uuid.UUID,
+        memory_type: str | None = None,
+        importance: float | None = None,
+        confidence: float | None = None,
+    ) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                text(
+                    """
+                    UPDATE memory.memory_registry
+                    SET type = COALESCE(:mtype, type),
+                        importance = COALESCE(:imp, importance),
+                        confidence = COALESCE(:conf, confidence),
+                        version = version + 1,
+                        updated_at = NOW()
+                    WHERE user_id = :uid AND (id = :mid OR mem0_id = :mid) AND deleted_at IS NULL
+                    """
+                ),
+                {
+                    "uid": user_id,
+                    "mid": memory_id,
+                    "mtype": memory_type,
+                    "imp": importance,
+                    "conf": confidence,
+                },
+            )
+
     async def close(self) -> None:
         await self._engine.dispose()

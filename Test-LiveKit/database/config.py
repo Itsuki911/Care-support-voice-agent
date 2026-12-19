@@ -65,8 +65,11 @@ class MemorySettings:
     db_timeout_seconds: float
     ollama_timeout_seconds: float
     # Mem0 & extended memory runtime settings
-    memory_backend: str = "postgres"  # "postgres" | "mem0"
+    memory_backend: str = "postgres"  # "postgres" | "mem0" | "memory_system"
     mem0_collection_name: str = "mem0_memories"
+    memory_system_base_url: str = "http://127.0.0.1:8085"
+    memory_system_service_token: str = "dev-memory-token"
+    memory_system_timeout_seconds: float = 5.0
     extraction_frequency: str = "session_end"  # "session_end" | "every_response"
     auto_extraction_enabled: bool = True
     auto_consolidation_enabled: bool = True
@@ -112,7 +115,7 @@ class MemorySettings:
         raw_llm_model = os.getenv("MEMORY_LLM_MODEL") or os.getenv("OPENROUTER_MODEL") or "anthropic/claude-haiku-5.5"
         raw_llm_base = os.getenv("LLM_BASE_URL") or "https://openrouter.ai/api/v1"
         raw_backend = (os.getenv("MEMORY_BACKEND") or "postgres").strip().lower()
-        if raw_backend not in ("postgres", "mem0"):
+        if raw_backend not in ("postgres", "mem0", "memory_system"):
             raw_backend = "postgres"
 
         base = cls(
@@ -129,6 +132,15 @@ class MemorySettings:
             ollama_timeout_seconds=float(os.getenv("OLLAMA_TIMEOUT_SECONDS") or "30.0"),
             memory_backend=raw_backend,
             mem0_collection_name=(os.getenv("MEM0_COLLECTION_NAME") or "mem0_memories").strip(),
+            memory_system_base_url=(
+                os.getenv("MEMORY_SYSTEM_URL") or "http://127.0.0.1:8085"
+            ).rstrip("/"),
+            memory_system_service_token=(
+                os.getenv("MEMORY_SERVICE_TOKEN") or "dev-memory-token"
+            ).strip(),
+            memory_system_timeout_seconds=float(
+                os.getenv("MEMORY_SYSTEM_TIMEOUT_SECONDS") or "5.0"
+            ),
         )
         if runtime_config:
             return base.with_runtime_overrides(runtime_config)
@@ -197,6 +209,7 @@ class MemorySettings:
         return {
             "memory_backend": self.memory_backend,
             "mem0_collection_name": self.mem0_collection_name,
+            "memory_system_base_url": self.memory_system_base_url,
             "extraction_frequency": self.extraction_frequency,
             "auto_extraction_enabled": self.auto_extraction_enabled,
             "auto_consolidation_enabled": self.auto_consolidation_enabled,

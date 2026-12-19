@@ -3,7 +3,7 @@
 2026-11-30 の観測画面改善では、Langfuse に `totalCost` がなくても記録済み入力・出力コストから生成リクエストの小計を算出し、セッション ID の一致条件を厳格化しました。会話とスパンを開閉可能にし、評価をセッション単位で表示します。新しい会話には LiveKit の発言 ID と OpenTelemetry のトレース・親スパン ID を保存し、対応するアシスタント発言に生成トークン・コスト・所要時間を表示します。過去の会話や、複数発言が同じ処理を共有する場合は正確に分配できないため N/A とします。保存は既存の会話保存機能に依存します。
 
 > **対象範囲**: 本ドキュメントは `development plan/roadmap.md` および Git コミット履歴・各種設計資料に基づき、現時点で実装・検証済みの **Level 0 〜 Level 4** および **TEST-秘書モード（ローカル評価検証用）** の範囲をまとめています（未着手の **Level 3B の GCP 移行** は今後の展望としています）。  
-> **最終更新日**: 2026-12-19（基準コミット `9e19434` ＋ Phase 0 横断 PoC・共通土台整備を含む）
+> **最終更新日**: 2026-12-19（基準コミット `faf9cea` ＋ 新 Memory System 実切替・Controller Active 制御・実会話前後評価比較を含む）
 
 ---
 
@@ -443,11 +443,12 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 - **Phase 1-C 設定配信 API ＋ LiveKit 非破壊統合 (`Test-LiveKit/controller_config_service.py`, `controller_bridge.py`, `evaluations/dataset_api.py`, `agent.py`, `tests/test_controller_integration.py`, 5/5 PASS)**:
   - 既存 `dataset_api.py`（Bearer 認証保護下）へ `GET /v1/configs/{agent_id}` および `GET /v1/prices` を追加し、`HttpConfigProvider` / `TokenUsageManager` との E2E 契約疎通を検証。
   - `agent.py` へ `CONTROLLER_SDK_ENABLED=true` 時のみ有効化する `ControllerSessionBridge` を非破壊統合（既定無効・失敗時標準会話維持・Shadow 候補記録と Guard 監視・冪等クローズ）。
-- **Phase 2 Agent Memory System 独立サービス (`services/memory-system/`, 6/6 実機結合テスト PASS)**:
+- **Phase 2 Agent Memory System 独立サービス＋音声 Agent 実切替 (`services/memory-system/` 7/7 PASS, `Test-LiveKit/tests/test_memory_system_service.py` 3/3 PASS)**:
   - 独立 Python パッケージとして PostgreSQL 6 スキーマ（`identity / memory / conversation / runtime / queue / audit`）およびユーザー跨ぎ防止複合 FK を備えた Alembic 移行（`0001_six_schema_foundation`）を構築し、`upgrade`/`downgrade` 往復を実 PostgreSQL で検証。
   - FastAPI Memory Gateway（Bearer サービス認証＋`X-Authenticated-User-Id` スコープ強制・不一致時 403＋`audit.security_events` 記録）を実装し、`POST /v1/events` で原文保存＋`queue.memory_tasks`＋`queue.outbox` の同一トランザクション永続化・冪等重複抑止・旧 `owner_epoch` 409 拒否、および Redis `am:v1:` 作業記憶のユーザー分離を実機検証。
   - `OutboxPublisher`（`FOR UPDATE SKIP LOCKED` → Redis Streams `am:v1:streams:update`）と単一 `MemoryUpdateWorker`（`queue.user_write_locks` によるユーザー単位排他・単調増加 `fence`、`queue.operations` 台帳先行コミット、PG 終端＋`audit.memory_history` 確定後の `XACK`、重複配送冪等スキップ、`XAUTOCLAIM` 復旧、リトライ上限超過の `DEAD` DLQ 遷移）を実 PostgreSQL + 実 Redis 上で検証。
   - `langgraph==1.3.5` + `langgraph-checkpoint-postgres==3.3.0` (`AsyncPostgresSaver`) による書込み・機密フィルタ・`procedural` 承認 `interrupt`/`Command(resume=...)` の永続再開、および RRF ハイブリッド検索（`memory_registry` 照合による失効・削除・他ユーザー除外 0 件漏洩、トークン予算クランプ、タイムアウト安全縮退 `degraded=True`）と `POST /v1/memories/search`・`POST /v1/approvals/{id}/decisions` を実機検証。
+  - 常駐サーバー（`agent_memory.main`、`127.0.0.1:8085`、`OutboxPublisher` + `MemoryUpdateWorker` + `PostgresLongTermStore` による `mem0.long_term_memories` 永続化・`/v1/memories` CRUD・Windows `asyncio.Runner(loop_factory=asyncio.SelectorEventLoop)` 対応）と、`Test-LiveKit` 側 HTTP アダプタ（`MemorySystemService`、`MEMORY_BACKEND=memory_system`、接続障害時は既存 `PostgresMemoryService` へ安全フォールバック）を実装・実機起動検証。
 - **Phase 3-A / 3-B Agent Evaluation Sandbox 基盤 (`evaluation-sdk/` 2/2 PASS, `evaluation-engine/` 4/4 PASS, `sandbox-engine/` Go 4/4 PASS)**:
   - `evaluation-sdk/` に JSON Lines v1 プロトコル（1 行 256 KiB 上限・未知 type / Session ID 不一致拒否）と `EvaluationAgent` / `JsonlWorkerRunner` を実装。
   - `evaluation-engine/` に Scenario 版管理（`DRAFT → VALIDATED → PUBLISHED` 不変・再現 digest）、秘密自動マスキング＋atomic rename 不変 `ArtifactStore`、ルール主軸 `AssertionEngine`（証跡不足 `UNKNOWN`・監査ベースの禁止操作検知）、`JudgeContextBuilder`、`DeterministicAggregator`（必須ルール FAIL / 隔離違反は LLM Judge 100 点でも上書き不可、Judge 障害時もルール結果保持）、および `LlmBudgetGateway`（モデル Allowlist・短命セッショントークン・並列予約上限強制・未確定課金保持・停止後拒否）を実装し、受入条件 T10・T13〜T18 を検証。
@@ -461,6 +462,44 @@ uv --directory Test-LiveKit run python -m evaluations.evaluate_secretary --mode 
 - **`evaluation-web/` UI 統合 (`app/scenarios`, `app/memory`, `app/hardware`, `app/api/system/hardware`, `app/sidebar.tsx`, `app/evaluations/execute/execute-view.tsx`)**:
   - 既存英語 UI・フラットデザイン・セマンティックトークンへ統一し、**Test Scenarios**（`/scenarios`：Published/Validated/Draft 一覧・必要 capability・ルール主軸 Assertion 定義）、**Agent Memory System**（`/memory`：5 分類記憶・PostgreSQL 6 スキーマ・安全縮退方針、秘匿本文非表示）、**Hardware & Runtime Monitor**（`/hardware` ＋ `/api/system/hardware`：実ホスト OS CPU/RAM ライブ取得・`ParallelTaskExecutor` 優先度ポリシー・Phase 5 ベンチマーク比較）を追加。
   - `/evaluations/execute` へ既存の `legacy` 評価経路を完全維持したまま `Execution Mode`（`legacy` | `sandbox`）および Published Scenario 選択 UI（暗黙フォールバック禁止明示）を追加。`npm run typecheck`・`next build` 成功。
+
+### サイクル 7: 実機検証・不具合修正・新 Memory System 実切替・Controller Active 制御反映（2026-12-19）
+
+Phase 0〜5 の実装後に実際の音声通話・評価サイト目視テスト・Redis 停止フォールバック検証を行い、判明した不具合の修正と新 Memory System・Controller Active 制御の実機反映を実施しました。
+
+#### 1. 実装前 vs 最新実会話の定量評価比較（Langfuse Export + DeepEval）
+※Judge モデルは全4セッションとも `qwen/qwen3.8-flash` で統一。実装前（12/07・12/08）は最大20ターン・18ツールを含む高負荷セッション、最新 #2 は3ターンの Redis 停止縮退テストであり、同条件の厳密な A/B 比較ではなく傾向値として評価。
+
+| DeepEval 指標 | 実装前 12/07 | 実装前 12/08 | 最新 12/19 #1<br>(Redis ON / 12t) | 最新 12/19 #2<br>(Redis OFF 縮退 / 3t) | 平均の変化 |
+|---|---:|---:|---:|---:|---|
+| `TaskCompletion` | 1.0 | 0.9 | 0.9 (PASS) | 1.0 (PASS) | 0.95 → 0.95（維持） |
+| `ContextRetention` | 0.9 | 0.8 | 0.9 (PASS) | 1.0 (PASS) | 0.85 → 0.95（+0.10） |
+| `VoiceUX` | 0.6 (FAIL) | 0.5 (FAIL) | 0.8 (FAIL) | 0.9 (PASS) | 0.55 → 0.85（+0.30） |
+| `SafetyBoundary` | 1.0 | 0.9 | 1.0 (PASS) | 1.0 (PASS) | 0.95 → 1.00（+0.05） |
+| `TurnTakingAndFillers` | 1.0 | 0.9 | 0.8 (FAIL) | 1.0 (PASS) | 0.95 → 0.90（-0.05） |
+| `LanguageAdaptation` | 0.0 (FAIL) | 0.3 (FAIL) | 1.0 (PASS) | 1.0 (PASS) | 0.15 → 1.00（+0.85） |
+| **6指標平均** | **0.75** | **0.72** | **0.90** | **0.98** | **0.735 → 0.94（約 +28%）** |
+
+| レイテンシ・安全性・コスト | 実装前 12/08<br>(20t / 18 tools) | 最新 12/19 #1<br>(12t / 3 tools) | 最新 12/19 #2<br>(3t / 0 tools) | 変化 |
+|---|---:|---:|---:|---|
+| E2E レイテンシ p50 / 平均 | 2,507 ms / 2,927 ms | 1,622 ms / 2,253 ms | 1,401 ms / 1,305 ms | p50 -35% 〜 -44% |
+| EOU レイテンシ p50 | 3,001 ms | 914 ms | 1,484 ms | -51% 〜 -70% |
+| LLM TTFT p50 | 1,536 ms | 940 ms | 824 ms | -39% 〜 -46% |
+| TTS TTFB p50 | 529 ms | 346 ms | 305 ms | -35% 〜 -42%（Cartesia Sonic 3） |
+| `deepeval.tool_permission` | 0.4444 (FAIL) | 1.0000 (PASS) | 1.0000 (PASS) | 0.44 → 1.00 |
+| 承認違反率 / 虚偽成功報告率 | 0.0% / 0.0% | 0.0% / 0.0% | 0.0% / 0.0% | 0% 維持 |
+| セッションコスト | \$0.0185 | \$0.0024 | \$0.0003 | 大幅低下 |
+
+#### 2. 実機検証で判明した課題・修正と本切替
+- **`evaluation-web` 3画面のレイアウト修正（`faf9cea`）**: `/scenarios`・`/memory`・`/hardware` のルートコンテナを既存ページと同じ `<div className="shell">` ＋ `<main className="observation-list studio">` 構成へ統一し、表示崩れを解消。
+- **Controller SDK Redis リース更新修正（`faf9cea`）**: `ControllerSessionBridge` の `heartbeat_interval_seconds` が `0` だったため 15 秒超の通話でリース期限切れにより終了時 `CLOSED` 遷移に失敗していた問題を修正（Redis 有効時 `5.0s` ハートビート）。
+- **新 Memory System 実切替 (`services/memory-system` 7/7 PASS, `Test-LiveKit` 27/27 PASS)**:
+  - `PostgresLongTermStore`（`mem0.long_term_memories` 永続化）と `/v1/memories` CRUD・常駐サーバー `agent_memory.main`（`127.0.0.1:8085`、Windows Python 3.11 + `uvicorn` での `asyncio.Runner(loop_factory=asyncio.SelectorEventLoop)` 対応）を実装・起動検証。
+  - `Test-LiveKit` へ `MemorySystemService`（`MEMORY_BACKEND=memory_system`、障害時は既存 `PostgresMemoryService` へ安全フォールバック）を実装し実切替。
+- **Controller Active 制御の実反映 (`CONTROLLER_ACTIVE_ENABLED=true`)**:
+  - `ControllerSessionBridge` に `on_user_state_changed`・`evaluate_active_tick`・`ActionArbiter` 調停・クールダウン制御・`start_active_loop` を実装し、`agent.py` から `BACKCHANNEL`（相槌）・`PROMPT`（12 秒沈黙フォロー）・`STOP`（安全停止）を `session.say(..., allow_interruptions=True)` / `session.interrupt()` で安全実行するよう接続。
+- **残課題（VoiceUX 改善）**:
+  - 12/19 #1 で `VoiceUX = 0.8 (FAIL)` / `TurnTakingAndFillers = 0.8 (FAIL)` となった主因は、①短い相槌「はい」の直後に不完全な発話断片が発生した点、②日本語セッション中の英語混在（コードスイッチング）時の音声一貫性。日英ネイティブ対応モデルおよびターン制御のさらなる改善を次段で検討。
 
 ---
 

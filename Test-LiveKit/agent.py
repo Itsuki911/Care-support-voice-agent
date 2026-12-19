@@ -877,6 +877,41 @@ async def entrypoint(ctx: JobContext) -> None:
 
         ctx.room.on("participant_connected", handle_participant_connected)
 
+    @session.on("user_state_changed")
+    def handle_user_state_changed(event: object) -> None:
+        old_state = str(getattr(event, "old_state", ""))
+        new_state = str(getattr(event, "new_state", ""))
+        if controller_bridge is not None:
+            controller_bridge.on_user_state_changed(
+                old_state=old_state,
+                new_state=new_state,
+                turn_id=transcript_tracker._current_turn_id,
+            )
+
+    if controller_bridge is not None and controller_bridge.has_active_features:
+        async def _execute_controller_action(action: object) -> None:
+            action_type = str(getattr(getattr(action, "action_type", None), "value", ""))
+            action_id = str(getattr(action, "action_id", "ctrl"))
+            params = getattr(action, "parameters", {}) or {}
+            try:
+                if action_type == "BACKCHANNEL":
+                    utterance = str(params.get("utterance") or "はい")
+                    emit_status("controller", "completed", f"bc-{action_id[:8]}", f"相槌: {utterance}")
+                    await session.say(utterance, allow_interruptions=True)
+                elif action_type == "PROMPT":
+                    emit_status("controller", "completed", f"prompt-{action_id[:8]}", "沈黙フォロー発話")
+                    await session.say(
+                        "何か気になることはありますか？いつでも話しかけてくださいね。",
+                        allow_interruptions=True,
+                    )
+                elif action_type == "STOP":
+                    emit_status("controller", "completed", f"stop-{action_id[:8]}", "安全停止")
+                    session.interrupt()
+            except Exception:
+                logger.debug("Controller active action execution skipped", exc_info=True)
+
+        controller_bridge.start_active_loop(_execute_controller_action)
+
     @session.on("agent_state_changed")
     def handle_agent_state_changed(event: object) -> None:
         old_state = str(getattr(event, "old_state", ""))

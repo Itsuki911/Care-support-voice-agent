@@ -16,6 +16,7 @@ from memory.services.consolidation import MemoryConsolidationService
 from memory.services.extraction import MemoryExtractionService
 from memory.services.mem0_memory_service import Mem0MemoryService
 from memory.services.memory_manager import MemoryManager, PostgresMemoryService
+from memory.services.memory_system_service import MemorySystemService
 from memory.services.retrieval import MemoryRetrievalService
 from workers.memory_worker import MemoryBackgroundWorker
 
@@ -38,6 +39,9 @@ class MemoryRuntime:
 
     async def close(self, *, drain_timeout: float = 20.0) -> None:
         await self.worker.stop(drain_timeout=drain_timeout)
+        close_fn = getattr(self.service, "close", None)
+        if callable(close_fn):
+            await close_fn()
         await self.db.close()
 
 
@@ -76,7 +80,35 @@ def create_memory_runtime(
     extraction = MemoryExtractionService(extractor=llm, tracer=active_tracer)
 
     service: BaseMemoryService
-    if cfg.memory_backend == "mem0":
+    if cfg.memory_backend == "memory_system":
+        retrieval = MemoryRetrievalService(
+            repository=repository,
+            embedding_provider=embedding_provider,
+            default_limit=cfg.default_search_limit,
+            default_min_similarity=cfg.similarity_threshold,
+            tracer=active_tracer,
+        )
+        consolidation = MemoryConsolidationService(
+            repository=repository,
+            embedding_provider=embedding_provider,
+            consolidator=llm,
+            tracer=active_tracer,
+        )
+        fallback_pg = PostgresMemoryService(
+            repository=repository,
+            embedding_provider=embedding_provider,
+            retrieval_service=retrieval,
+            extraction_service=extraction,
+            consolidation_service=consolidation,
+            tracer=active_tracer,
+        )
+        service = MemorySystemService(
+            settings=cfg,
+            extraction_service=extraction,
+            fallback_service=fallback_pg,
+            tracer=active_tracer,
+        )
+    elif cfg.memory_backend == "mem0":
         service = Mem0MemoryService(
             settings=cfg,
             db=db,

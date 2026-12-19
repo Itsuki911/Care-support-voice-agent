@@ -167,3 +167,45 @@ class InMemoryLongTermStore:
                 )
         hits.sort(key=lambda h: h.score, reverse=True)
         return hits[:top_k]
+
+    async def list_memories(self, *, user_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        items = [r for r in self._records.values() if r["user_id"] == user_id]
+        return items[:limit]
+
+    async def get_by_app_memory_id(
+        self, *, user_id: str, app_memory_id: uuid.UUID
+    ) -> dict[str, Any] | None:
+        target = str(app_memory_id)
+        for rec in self._records.values():
+            if rec["user_id"] == user_id and (
+                str(rec["id"]) == target or rec["metadata"].get("app_memory_id") == target
+            ):
+                return rec
+        return None
+
+    async def update_by_app_memory_id(
+        self,
+        *,
+        user_id: str,
+        app_memory_id: uuid.UUID,
+        content: str | None = None,
+        memory_type: str | None = None,
+    ) -> dict[str, Any] | None:
+        rec = await self.get_by_app_memory_id(user_id=user_id, app_memory_id=app_memory_id)
+        if rec is None:
+            return None
+        if content is not None:
+            rec["text"] = content
+            rec["tokens"] = _tokenize(content)
+        if memory_type is not None:
+            rec["metadata"]["memory_type"] = memory_type
+        return rec
+
+    async def soft_delete_by_app_memory_id(
+        self, *, user_id: str, app_memory_id: uuid.UUID
+    ) -> bool:
+        rec = await self.get_by_app_memory_id(user_id=user_id, app_memory_id=app_memory_id)
+        if rec is None:
+            return False
+        self._records.pop(rec["id"], None)
+        return True
