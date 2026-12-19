@@ -498,8 +498,8 @@ Phase 0〜5 の実装後に実際の音声通話・評価サイト目視テス�
   - `Test-LiveKit` へ `MemorySystemService`（`MEMORY_BACKEND=memory_system`、障害時は既存 `PostgresMemoryService` へ安全フォールバック）を実装し実切替。
 - **Controller Active 制御の実反映 (`CONTROLLER_ACTIVE_ENABLED=true`)**:
   - `ControllerSessionBridge` に `on_user_state_changed`・`evaluate_active_tick`・`ActionArbiter` 調停・クールダウン制御・`start_active_loop` を実装し、`agent.py` から `BACKCHANNEL`（相槌）・`PROMPT`（12 秒沈黙フォロー）・`STOP`（安全停止）を `session.say(..., allow_interruptions=True)` / `session.interrupt()` で安全実行するよう接続。
-- **残課題（VoiceUX 改善）**:
-  - 12/19 #1 で `VoiceUX = 0.8 (FAIL)` / `TurnTakingAndFillers = 0.8 (FAIL)` となった主因は、①短い相槌「はい」の直後に不完全な発話断片が発生した点、②日本語セッション中の英語混在（コードスイッチング）時の音声一貫性。日英ネイティブ対応モデルおよびターン制御のさらなる改善を次段で検討。
+- **VoiceUX 改善チューニング（案C 適用）**:
+  - 12/19 #1 で `VoiceUX = 0.8 (FAIL)` / `TurnTakingAndFillers = 0.8 (FAIL)` となった主因（①短い相槌「はい」直後の不完全発話断片、②日本語特化ボイスでの英語混在違和感）に対し、Cartesia Sonic 3 のマルチリンガル Voice ID（`f786b574-daa5-4673-aa0c-cbe3e8534c02`）への切替、`agent.py` のターン制御既定値調整（`min_endpointing_delay: 0.6s → 0.85s`、`max_endpointing_delay: 2.0s → 2.5s`、`min_interruption_duration: 0.6s → 0.7s`）、および `prompts/system-v2.md` の短文相槌待機・1ターン内言語一貫性ルール強化を実施。
 
 ---
 

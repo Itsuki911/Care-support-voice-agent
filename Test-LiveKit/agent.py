@@ -297,15 +297,15 @@ def _build_voice_control_config(harness_config: dict) -> VoiceControlConfig:
     return VoiceControlConfig(
         turn_detection_method=str(harness_config.get("turn_detection_method") or "vad_endpointing"),
         min_endpointing_delay_s=float(
-            harness_config.get("min_endpointing_delay", _env_float_opt("MIN_ENDPOINTING_DELAY", 0.6, low=0.1, high=5.0))
+            harness_config.get("min_endpointing_delay", _env_float_opt("MIN_ENDPOINTING_DELAY", 0.85, low=0.1, high=5.0))
         ),
         max_endpointing_delay_s=float(
-            harness_config.get("max_endpointing_delay", _env_float_opt("MAX_ENDPOINTING_DELAY", 2.0, low=0.5, high=10.0))
+            harness_config.get("max_endpointing_delay", _env_float_opt("MAX_ENDPOINTING_DELAY", 2.5, low=0.5, high=10.0))
         ),
         min_interruption_duration_s=float(
             harness_config.get(
                 "min_interruption_duration",
-                _env_float_opt("MIN_INTERRUPTION_DURATION", 0.6, low=0.1, high=5.0),
+                _env_float_opt("MIN_INTERRUPTION_DURATION", 0.7, low=0.1, high=5.0),
             )
         ),
         min_interruption_words=int(
