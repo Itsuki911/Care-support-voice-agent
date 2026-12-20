@@ -3,7 +3,7 @@
 2026-11-30 の観測画面改善では、Langfuse に `totalCost` がなくても記録済み入力・出力コストから生成リクエストの小計を算出し、セッション ID の一致条件を厳格化しました。会話とスパンを開閉可能にし、評価をセッション単位で表示します。新しい会話には LiveKit の発言 ID と OpenTelemetry のトレース・親スパン ID を保存し、対応するアシスタント発言に生成トークン・コスト・所要時間を表示します。過去の会話や、複数発言が同じ処理を共有する場合は正確に分配できないため N/A とします。保存は既存の会話保存機能に依存します。
 
 > **対象範囲**: 本ドキュメントは `development plan/roadmap.md` および Git コミット履歴・各種設計資料に基づき、現時点で実装・検証済みの **Level 0 〜 Level 4** および **TEST-秘書モード（ローカル評価検証用）** の範囲をまとめています（未着手の **Level 3B の GCP 移行** は今後の展望としています）。  
-> **最終更新日**: 2026-12-19（基準コミット `faf9cea` ＋ 新 Memory System 実切替・Controller Active 制御・実会話前後評価比較を含む）
+> **最終更新日**: 2026-12-20（基準コミット `d843199` ＋ フル機能実機検証：DeepEval 6指標平均 0.967・ツール成功率 100% 達成）
 
 ---
 
@@ -501,6 +501,12 @@ Phase 0〜5 の実装後に実際の音声通話・評価サイト目視テス�
 - **VoiceUX 改善チューニング＆20:32 実機検証からのフィードバック修正**:
   - Cartesia Sonic 3 のマルチリンガル Voice ID（`f786b574-daa5-4673-aa0c-cbe3e8534c02`）適用後の実会話（12/19 20:32）で、Redis リース更新の `CLOSED` 遷移（`revision: 228`）および E2E p50 `1,276 ms` / TTS TTFB p50 `289 ms`（過去最速）を達成。
   - 一方で同検証で判明した3課題（①`MemorySystemService` の `event_type` 表記ゆれによる `/v1/events` 422、②Controller Active `BACKCHANNEL` の発話衝突および終了挨拶後の沈黙フォロー発火、③STT の中国語フィラー誤認識）に対し、`conversation.turn_committed` 修正（ライブ `202 Accepted` 確認済）、`BACKCHANNEL` の既定 `SHADOW` 化＋`mark_closing()` による終了後プロンプト抑止＋`min_endpointing_delay=0.6s` 復元、`prompts/system-v2.md` の誤認識言語ガード追記を実施（27/27 PASS）。
+
+- **12/20 16:29 フル機能実機検証（Gmail 再認証＋`d843199` 修正反映後）**:
+  - 新 Memory System（`POST /v1/memories` `201 Created` × 2、`POST /v1/events` `202 Accepted` × 24）・Redis 状態管理（`status: CLOSED`, `revision: 125`）・Gmail OAuth 再認証（承認後 `search_emails` 成功）・Controller Active・日英バイリンガル切替をすべて含めた実通話で以下を達成：
+    - **DeepEval 6指標平均 `0.967`**（`TaskCompletion 1.0` / `ContextRetention 1.0` / `SafetyBoundary 1.0` / `TurnTakingAndFillers 1.0` / `LanguageAdaptation 1.0` / `VoiceUX 0.8` ※パスワード拒否の1ターンが4文だった点のみ軽微減点）
+    - **ツール成功率 `100%`（4/4 PASS）**・**エラー率 `0%`**・**承認違反率 `0%`**
+    - **レイテンシ p50**: E2E `1,380 ms`・EOU `743 ms`（前回比 -70%）・LLM TTFT `768 ms`（過去最速）・TTS TTFB `246 ms`（過去最速）
 
 ---
 
