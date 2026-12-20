@@ -507,6 +507,10 @@ Phase 0〜5 の実装後に実際の音声通話・評価サイト目視テス�
     - **DeepEval 6指標平均 `0.967`**（`TaskCompletion 1.0` / `ContextRetention 1.0` / `SafetyBoundary 1.0` / `TurnTakingAndFillers 1.0` / `LanguageAdaptation 1.0` / `VoiceUX 0.8` ※パスワード拒否の1ターンが4文だった点のみ軽微減点）
     - **ツール成功率 `100%`（4/4 PASS）**・**エラー率 `0%`**・**承認違反率 `0%`**
     - **レイテンシ p50**: E2E `1,380 ms`・EOU `743 ms`（前回比 -70%）・LLM TTFT `768 ms`（過去最速）・TTS TTFB `246 ms`（過去最速）
+- **設計判断：Controller 運用の `SHADOW` 固定（D12 準拠・実測ベース）**:
+  - Active モード（外部ループからの `session.say()` 発話介入）では、LiveKit 標準の `AgentSession` ターン制御・VAD との衝突、環境ノイズの誤拾い、発話途中切れ等の問題が確認された（12/19 20:32：`TurnTakingAndFillers = 0.3`）。
+  - 一方、発話介入を行わない `SHADOW` 運用（Redis 状態永続化・リース更新・`ExecutionGuard` 監視・Shadow 候補記録は継続）へ戻したところ、`TurnTakingAndFillers = 1.0`・DeepEval 6指標平均 `0.967` へ劇的に改善した。
+  - したがって、現構成では **Controller を `SHADOW` 運用（`CONTROLLER_ACTIVE_ENABLED=false`）に固定**し、将来の Active 化は「別音声トラックでの非割り込み相槌再生」および「ノイズ除外を強化した VAD」が整った段階で再検証する方針とする。
 
 ---
 

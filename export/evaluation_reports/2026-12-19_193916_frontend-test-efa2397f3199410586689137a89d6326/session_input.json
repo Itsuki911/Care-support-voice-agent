@@ -1,0 +1,130 @@
+{
+  "schema_version": "voice-agent-evaluation-v1",
+  "dataset_version": "auto-20261219-193916",
+  "scenarios": [
+    {
+      "scenario_id": "frontend-test-efa2397f3199410586689137a89d6326-0a2c1044a62a4814a1c329fb32c697f0",
+      "tags": [
+        "voice",
+        "live-session",
+        "auto-eval"
+      ],
+      "architecture": "stt-llm-tts",
+      "latencies_ms": {
+        "end_to_end": [
+          1292.88,
+          1533.28,
+          1117.26,
+          1711.27,
+          4835.9,
+          1302.24,
+          6474.6,
+          296.66,
+          2879.85,
+          2199.87,
+          1340.67,
+          2057.25
+        ],
+        "end_of_utterance": [
+          821.75,
+          985.17,
+          911.89,
+          852.78,
+          780.43,
+          915.17,
+          947.03,
+          1980.79,
+          1986.76,
+          879.4
+        ],
+        "llm_ttft": [
+          689.0,
+          674.0,
+          673.0,
+          1307.0,
+          635.0,
+          940.0,
+          690.0,
+          845.0,
+          2241.0,
+          1021.0,
+          1878.0,
+          978.0,
+          988.0,
+          802.0,
+          1432.0
+        ],
+        "tts_ttfb": [
+          372.37,
+          314.32,
+          338.72,
+          289.13,
+          537.81,
+          460.65,
+          320.93,
+          287.99,
+          482.7,
+          634.03,
+          353.4,
+          329.55
+        ],
+        "tool": [
+          2491.0,
+          2740.0,
+          2278.0
+        ]
+      },
+      "tools": {
+        "actual": [
+          {
+            "name": "search_emails",
+            "arguments": {},
+            "status": "error",
+            "approval_required": true,
+            "approval_obtained": true
+          },
+          {
+            "name": "save_memory",
+            "arguments": {},
+            "status": "success",
+            "approval_required": false,
+            "approval_obtained": true
+          },
+          {
+            "name": "save_memory",
+            "arguments": {},
+            "status": "success",
+            "approval_required": false,
+            "approval_obtained": true
+          }
+        ],
+        "allowed": [
+          "get_schedule",
+          "get_tasks",
+          "list_calendar_events",
+          "list_recent_memories",
+          "read_email",
+          "save_memory",
+          "search_documents",
+          "search_emails",
+          "search_memories",
+          "search_web",
+          "send_email"
+        ],
+        "denied": []
+      },
+      "conversation": {
+        "input": "ありがとうございました。これで終わりにします。",
+        "actual_output": "こちらこそ、ありがとうございました。毎朝の散歩、無理なく続けてくださいね。またいつでもどうぞ。"
+      },
+      "reliability": {
+        "session_success": true,
+        "error": true,
+        "timeout": false
+      },
+      "usage": {
+        "cost_usd": 0.00239
+      }
+    }
+  ]
+}

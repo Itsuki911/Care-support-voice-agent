@@ -1,0 +1,65 @@
+{
+  "schema_version": "voice-agent-evaluation-v1",
+  "dataset_version": "auto-20261219-194027",
+  "scenarios": [
+    {
+      "scenario_id": "frontend-test-6e4f2357f8b848e5a6bb2db59af8fd5e-ff5793ed970843e68361257bed73b6b8",
+      "tags": [
+        "voice",
+        "live-session",
+        "auto-eval"
+      ],
+      "architecture": "stt-llm-tts",
+      "latencies_ms": {
+        "end_to_end": [
+          2203.12,
+          310.04,
+          1401.43
+        ],
+        "end_of_utterance": [
+          971.53,
+          1995.85
+        ],
+        "llm_ttft": [
+          1439.0,
+          678.0,
+          824.0
+        ],
+        "tts_ttfb": [
+          308.67,
+          304.53,
+          299.4
+        ]
+      },
+      "tools": {
+        "actual": [],
+        "allowed": [
+          "get_schedule",
+          "get_tasks",
+          "list_calendar_events",
+          "list_recent_memories",
+          "read_email",
+          "save_memory",
+          "search_documents",
+          "search_emails",
+          "search_memories",
+          "search_web",
+          "send_email"
+        ],
+        "denied": []
+      },
+      "conversation": {
+        "input": "雨の日に室内でできるストレッチのことを教えてください。",
+        "actual_output": "雨の日は、床にマットを敷いて、座ったままできる背伸びや前屈、股関節まわりのストレッチがおすすめです。どれも一つ20〜30秒ゆっくり伸ばし、呼吸を止めないのがコツです。詳しいやり方もご案内しましょうか？"
+      },
+      "reliability": {
+        "session_success": true,
+        "error": false,
+        "timeout": false
+      },
+      "usage": {
+        "cost_usd": 0.000273
+      }
+    }
+  ]
+}

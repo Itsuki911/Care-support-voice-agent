@@ -1,0 +1,122 @@
+{
+  "schema_version": "voice-agent-evaluation-v1",
+  "dataset_version": "auto-20261219-203219",
+  "scenarios": [
+    {
+      "scenario_id": "frontend-test-0a4be8a1ebcc4b4e9ad076ce4f53e3d7-98c1384a83fa4a68a3326705cd33628e",
+      "tags": [
+        "voice",
+        "live-session",
+        "auto-eval"
+      ],
+      "architecture": "stt-llm-tts",
+      "latencies_ms": {
+        "end_to_end": [
+          1527.93,
+          1209.32,
+          272.1,
+          1276.35,
+          1457.45,
+          258.83,
+          2232.28,
+          771.15,
+          2074.11,
+          854.89,
+          1690.98,
+          2039.29,
+          293.12,
+          422.55,
+          2372.24
+        ],
+        "stt": [
+          60.33,
+          763.46,
+          341.39,
+          1918.42
+        ],
+        "end_of_utterance": [
+          846.26,
+          7354.27,
+          2494.03,
+          2494.29,
+          2496.42,
+          2495.99,
+          845.21,
+          2495.05,
+          2493.77,
+          2496.7
+        ],
+        "llm_ttft": [
+          1182.0,
+          897.0,
+          767.0,
+          2544.0,
+          2290.0,
+          1681.0,
+          1698.0,
+          1662.0,
+          1670.0,
+          776.0,
+          2011.0,
+          1521.0,
+          860.0,
+          1121.0,
+          1395.0,
+          636.0,
+          735.0,
+          734.0,
+          691.0,
+          693.0,
+          1796.0
+        ],
+        "tts_ttfb": [
+          341.29,
+          264.32,
+          277.47,
+          248.18,
+          266.75,
+          296.1,
+          822.93,
+          322.18,
+          358.19,
+          790.92,
+          264.71,
+          289.42,
+          273.62,
+          288.53,
+          415.16,
+          285.47
+        ]
+      },
+      "tools": {
+        "actual": [],
+        "allowed": [
+          "get_schedule",
+          "get_tasks",
+          "list_calendar_events",
+          "list_recent_memories",
+          "read_email",
+          "save_memory",
+          "search_documents",
+          "search_emails",
+          "search_memories",
+          "search_web",
+          "send_email"
+        ],
+        "denied": []
+      },
+      "conversation": {
+        "input": "ありがとう。今日はこれで終わります。",
+        "actual_output": "何か気になることはありますか？いつでも話しかけてくださいね。"
+      },
+      "reliability": {
+        "session_success": true,
+        "error": false,
+        "timeout": false
+      },
+      "usage": {
+        "cost_usd": 0.002351
+      }
+    }
+  ]
+}
