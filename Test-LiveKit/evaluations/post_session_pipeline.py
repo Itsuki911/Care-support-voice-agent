@@ -562,6 +562,7 @@ def spawn_post_session_pipeline(
     log_path = reports_dir / "auto_eval.log"
     cmd = [
         sys.executable,
+        "-u",
         "-m",
         "evaluations.post_session_pipeline",
         "--session-id",
@@ -573,6 +574,7 @@ def spawn_post_session_pipeline(
         **os.environ,
         "PYTHONUTF8": "1",
         "PYTHONIOENCODING": "utf-8",
+        "PYTHONUNBUFFERED": "1",
         "DEEPEVAL_TELEMETRY_OPT_OUT": "YES",
     }
     popen_kwargs: dict[str, Any] = {
@@ -580,11 +582,13 @@ def spawn_post_session_pipeline(
         "stdin": subprocess.DEVNULL,
         "env": child_env,
     }
+    base_nt_flags = (
+        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        | getattr(subprocess, "DETACHED_PROCESS", 0)
+    )
+    breakaway_flag = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
     if os.name == "nt":
-        popen_kwargs["creationflags"] = (
-            getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            | getattr(subprocess, "DETACHED_PROCESS", 0)
-        )
+        popen_kwargs["creationflags"] = base_nt_flags | breakaway_flag
     else:
         popen_kwargs["start_new_session"] = True
 
@@ -595,7 +599,14 @@ def spawn_post_session_pipeline(
         log_file.flush()
         popen_kwargs["stdout"] = log_file
         popen_kwargs["stderr"] = subprocess.STDOUT
-        return subprocess.Popen(cmd, **popen_kwargs)
+        try:
+            return subprocess.Popen(cmd, **popen_kwargs)
+        except OSError:
+            if os.name == "nt" and popen_kwargs.get("creationflags") != base_nt_flags:
+                # Some Windows Job Objects disallow breakaway; fall back safely without raising.
+                popen_kwargs["creationflags"] = base_nt_flags
+                return subprocess.Popen(cmd, **popen_kwargs)
+            raise
 
 
 def main(argv: list[str] | None = None) -> int:

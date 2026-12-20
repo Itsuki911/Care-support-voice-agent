@@ -420,3 +420,32 @@ def test_evaluate_full_conversation_isolates_single_metric_failure(monkeypatch):
     succeeded = [r for r in results if not r.skipped and r.score == 0.9]
     assert len(failed) == 1
     assert len(succeeded) >= 3
+
+
+def test_spawn_post_session_pipeline_uses_breakaway_and_fallback_on_nt(monkeypatch, tmp_path: Path):
+    import subprocess
+    from evaluations import post_session_pipeline as mod
+
+    seen_calls: list[dict] = []
+
+    def fake_popen(cmd, **kwargs):
+        seen_calls.append({"cmd": list(cmd), "kwargs": dict(kwargs)})
+        if len(seen_calls) == 1:
+            raise OSError("Access is denied for breakaway")
+        return object()
+
+    monkeypatch.setattr(mod.os, "name", "nt")
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+
+    transcript = tmp_path / "sess.json"
+    transcript.write_text("{}", encoding="utf-8")
+    mod.spawn_post_session_pipeline("sess-1", transcript, reports_dir=tmp_path)
+
+    assert len(seen_calls) == 2
+    first = seen_calls[0]
+    second = seen_calls[1]
+    assert "-u" in first["cmd"]
+    assert first["kwargs"]["env"]["PYTHONUNBUFFERED"] == "1"
+    breakaway_flag = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
+    assert first["kwargs"]["creationflags"] & breakaway_flag
+    assert not (second["kwargs"]["creationflags"] & breakaway_flag)

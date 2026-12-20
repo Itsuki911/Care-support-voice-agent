@@ -511,6 +511,9 @@ Phase 0〜5 の実装後に実際の音声通話・評価サイト目視テス�
   - Active モード（外部ループからの `session.say()` 発話介入）では、LiveKit 標準の `AgentSession` ターン制御・VAD との衝突、環境ノイズの誤拾い、発話途中切れ等の問題が確認された（12/19 20:32：`TurnTakingAndFillers = 0.3`）。
   - 一方、発話介入を行わない `SHADOW` 運用（Redis 状態永続化・リース更新・`ExecutionGuard` 監視・Shadow 候補記録は継続）へ戻したところ、`TurnTakingAndFillers = 1.0`・DeepEval 6指標平均 `0.967` へ劇的に改善した。
   - したがって、現構成では **Controller を `SHADOW` 運用（`CONTROLLER_ACTIVE_ENABLED=false`）に固定**し、将来の Active 化は「別音声トラックでの非割り込み相槌再生」および「ノイズ除外を強化した VAD」が整った段階で再検証する方針とする。
+- **自動評価パイプライン途中終了修正＆p95 スパイク要因分析（12/20）**:
+  - `auto_eval.log` 分析により、Windows LiveKit ワーカー終了時の Job Object クリーンアップで自動評価子プロセスが約 1.5 秒後に強制終了していた問題を特定。`spawn_post_session_pipeline()` に `CREATE_BREAKAWAY_FROM_JOB`（権限拒否時フォールバック付き）と `-u` / `PYTHONUNBUFFERED=1` を追加して修正。
+  - 直近3セッションの `session_input.json` 分析により、E2E p95 スパイクの主因は Gmail 外部 API＋人間承認待ち（`3,291〜8,535 ms`）であり、新 Memory System の `save_memory` 自体は旧 PostgreSQL の `2,278〜2,740 ms` から **`35〜57 ms`（約50倍高速化）** していることを確認。
 
 ---
 
